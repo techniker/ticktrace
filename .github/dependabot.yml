@@ -1,0 +1,52 @@
+# Version updates wait 14 days after a release (cooldown), matching the
+# project's two-week rule. Security updates are not delayed by the cooldown.
+version: 2
+
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 14
+
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 14
+
+  # web/ (frontend) and web/e2e/ (Playwright). A @playwright/test bump also
+  # needs the runner image tag in web/e2e/compose.yaml; CI checks that both
+  # match.
+  - package-ecosystem: npm
+    directories:
+      - /web
+      - /web/e2e
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 14
+
+  # Base images in the root Dockerfile and the statistics-oracle image
+  # (both pinned by digest).
+  - package-ecosystem: docker
+    directories:
+      - /
+      - /tools/stats-oracle
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 14
+
+  # deploy/portainer-stack.yaml is not a standard compose file name, so
+  # Dependabot skips it; it is bumped by hand together with compose.yaml.
+  - package-ecosystem: docker-compose
+    directories:
+      - /
+      - /web/e2e
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 14

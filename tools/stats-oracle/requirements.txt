@@ -1,0 +1,11 @@
+# Installed with --require-hashes --no-deps --only-binary=:all:.
+# Hashes: PyPI sha256 of the cp312 manylinux wheels (x86_64 used by make golden;
+# aarch64 listed for native runs) and the pure-Python allantools wheel.
+allantools==2024.6 \
+    --hash=sha256:0d0d20e3c45245c4aff5346c59ae0f6e56ed61e691e481a06ffbab94875df2c9
+numpy==2.4.6 \
+    --hash=sha256:90f9849678c75fe7afa2d348ac842c168b0a4d3d61919687216dfc547976d853 \
+    --hash=sha256:5f9fb9157b4ce2971008323afe46053787b526ef624fea915b261468a8421a0f
+scipy==1.17.1 \
+    --hash=sha256:02ae3b274fde71c5e92ac4d54bc06c42d80e399fec704383dcd99b301df37458 \
+    --hash=sha256:e19ebea31758fac5893a2ac360fedd00116cbb7628e650842a6691ba7ca28a21

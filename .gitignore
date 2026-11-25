@@ -1,0 +1,8 @@
+/bin
+/dist
+node_modules
+.env
+/web/node_modules
+/web/e2e/node_modules
+/internal/web/dist/app/
+/internal/graph/testdata/failed/

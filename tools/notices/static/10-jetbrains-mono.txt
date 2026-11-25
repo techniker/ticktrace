@@ -1,0 +1,7 @@
+JetBrains Mono (variable, woff2; Latin and Greek subsets)
+Licence: OFL-1.1
+Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono)
+Source: https://github.com/JetBrains/JetBrainsMono
+Obtained as the subset files of the npm package @fontsource-variable/jetbrains-mono 5.3.0, copied unmodified. Served from the app's own /assets/ path.
+------------------------------------------------------------------------------
+@include web/public/assets/OFL-JetBrainsMono.txt

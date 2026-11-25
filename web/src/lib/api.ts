@@ -1,0 +1,328 @@
+// Typed access to the public JSON API (internal/api). Absolute timestamps
+// (t_ns) are decimal strings; durations are numbers.
+
+// A public server carries no host or port: its address is private and only
+// the admin API serves it.
+export interface ServerInfo {
+  id: number;
+  label: string;
+  is_reference: boolean;
+  interval_s: number;
+  state: string;
+  snmp: boolean;
+}
+
+export interface Sample {
+  t_ns: string;
+  offset_ns: number;
+  delay_ns: number;
+  uncertainty_ns: number;
+  root_delay_ns: number;
+  root_disp_ns: number;
+  stratum: number;
+  li: number;
+  refid: string;
+  refid_meaning: string;
+  unsync: boolean;
+}
+
+export interface TimelineEntry {
+  t_ns: string;
+  state: string;
+  reason: string;
+}
+
+export interface Status {
+  state: string | null;
+  reason: string;
+  since_ns: string | null;
+  as_of_ns: string | null;
+  stale: boolean;
+  within_uncertainty_of_limit: string[];
+  limit_basis: string;
+  timeline: TimelineEntry[];
+}
+
+export interface ComparePoint {
+  t_ns: string;
+  delta_ns: number | null;
+  u_ns: number | null;
+  reason: string;
+  members: number;
+  ref_server_id: number | null;
+}
+
+export interface Comparison {
+  mode: 'reference' | 'ensemble';
+  label: string;
+  note?: string;
+  points: ComparePoint[];
+}
+
+/** One aggregate bucket (exact mean as a decimal string). */
+export interface AggPoint {
+  bucket_ns: string;
+  n: number;
+  min_ns: number;
+  max_ns: number;
+  mean_ns: string;
+  /** θ (or Δ) of the minimum-delay (minimum-u) row of the bucket. */
+  min_delay_offset_ns: number;
+  /** The minimum delay of the bucket; for Δ buckets the minimum u. */
+  min_delay_ns: number;
+}
+
+export interface CompareAggPoint extends AggPoint {
+  ref_server_id: number | null;
+}
+
+export interface ComparisonAgg {
+  mode: 'reference' | 'ensemble';
+  label: string;
+  note?: string;
+  points: CompareAggPoint[];
+}
+
+export interface Matrix {
+  mode: 'reference' | 'ensemble';
+  servers: number[];
+  r: (number | null)[][];
+  n: number[][];
+}
+
+export interface Refclock {
+  index: number;
+  model?: string;
+  family: string;
+  active_family: string;
+  usage?: string;
+  state?: string;
+  substate?: string;
+  sats_good?: number;
+  sats_in_view?: number;
+  pzf_correlation_pct?: number;
+  field_strength_pct?: number;
+  tdop?: string;
+  pdop?: string;
+  gps_utc_offset_s?: number;
+  leap_second_date?: string;
+  leap_announced?: string;
+  position?: { latitude?: string; longitude?: string; altitude_m?: number; text?: string };
+}
+
+export interface Snapshot {
+  profile: string;
+  device: { model?: string; firmware?: string; serial?: string; sys_descr?: string };
+  untested?: boolean;
+  refclocks?: Refclock[];
+  ntp: { state?: string; stratum?: number; refclock_name?: string; refclock_offset_ns?: number; version?: string };
+  clients?: number;
+  todays_clients?: number;
+  psu?: { index: number; status: string }[];
+  temp_c?: number;
+  links?: { index: number; state: string }[];
+  alarms?: string;
+}
+
+export interface Snmp {
+  t_ns: string;
+  age_s: number;
+  profile: string;
+  untested: boolean;
+  /** The target's SNMP poll interval (s). */
+  poll_interval_s: number;
+  snapshot: Snapshot;
+  /**
+   * snapshot.alarms parsed into LANTIME-NG notification numbers with their
+   * MIB name and description; null when the text is absent or not understood.
+   */
+  alarm_list?: Alarm[] | null;
+}
+
+export interface Alarm {
+  id: number;
+  name: string;
+  description: string;
+}
+
+export interface ReqRates {
+  average_over_s: number | null;
+  rates: { t_ns: string; rate: number; window_s: number }[];
+}
+
+export interface MetricPoint {
+  t_ns: string;
+  int: number | null;
+  uint: string | null;
+  text: string | null;
+}
+
+export class HttpError extends Error {
+  constructor(
+    readonly status: number,
+    url: string,
+  ) {
+    super(`${url}: HTTP ${status}`);
+  }
+}
+
+/** Request settings; timeoutMs is changeable for tests. */
+export const net = { timeoutMs: 15_000 };
+
+/**
+ * A signal that aborts after ms: AbortSignal.timeout where available, else an
+ * AbortController with a timer (older browsers).
+ */
+export function timeoutSignal(ms: number): AbortSignal {
+  if (typeof AbortSignal.timeout === 'function') return AbortSignal.timeout(ms);
+  const c = new AbortController();
+  setTimeout(() => c.abort(new DOMException('The operation timed out.', 'TimeoutError')), ms);
+  return c.signal;
+}
+
+/**
+ * GET as JSON. A request that takes longer than net.timeoutMs is aborted and
+ * fails like any other, so a hung connection cannot hold up the refresh.
+ */
+export async function getJSON<T>(url: string): Promise<T> {
+  const res = await fetch(url, { headers: { Accept: 'application/json' }, signal: timeoutSignal(net.timeoutMs) });
+  if (!res.ok) throw new HttpError(res.status, url);
+  return (await res.json()) as T;
+}
+
+/** Like getJSON, but a 404 is null (e.g. no SNMP snapshot yet). */
+export async function getOptional<T>(url: string): Promise<T | null> {
+  try {
+    return await getJSON<T>(url);
+  } catch (e) {
+    if (e instanceof HttpError && e.status === 404) return null;
+    throw e;
+  }
+}
+
+/** A signal that aborts when any of the given ones does. */
+export function anySignal(signals: AbortSignal[]): AbortSignal {
+  const c = new AbortController();
+  for (const s of signals) {
+    if (s.aborted) {
+      c.abort(s.reason);
+      break;
+    }
+    s.addEventListener('abort', () => c.abort(s.reason), { once: true });
+  }
+  return c.signal;
+}
+
+/** The outcome of a request the server may refuse with 503 + Retry-After while busy. */
+export type BusyOutcome<T> = { busy: false; data: T } | { busy: true; retryAfterS: number };
+
+/** GET as JSON; a 503 is reported as busy with its Retry-After (s, default 5). */
+export async function getJSONOrBusy<T>(
+  url: string,
+  opts: { signal?: AbortSignal; timeoutMs?: number } = {},
+): Promise<BusyOutcome<T>> {
+  const t = timeoutSignal(opts.timeoutMs ?? net.timeoutMs);
+  const res = await fetch(url, {
+    headers: { Accept: 'application/json' },
+    signal: opts.signal ? anySignal([opts.signal, t]) : t,
+  });
+  if (res.status === 503) {
+    const ra = Number(res.headers.get('Retry-After'));
+    return { busy: true, retryAfterS: Number.isFinite(ra) && ra > 0 ? ra : 5 };
+  }
+  if (!res.ok) throw new HttpError(res.status, url);
+  return { busy: false, data: (await res.json()) as T };
+}
+
+/** The numeric points of a metric series; text points record changes as text and are not values. */
+export function numericPoints(points: MetricPoint[]): { t_ns: string; ns: number }[] {
+  return points
+    .filter((p): p is MetricPoint & { int: number } => typeof p.int === 'number')
+    .map((p) => ({ t_ns: p.t_ns, ns: p.int }));
+}
+
+export const fetchServers = () => getJSON<ServerInfo[]>('/api/v1/servers');
+
+/** The refclock offset metric of the LTNG profile; written as exact int ns every poll. */
+export const REFCLOCK_OFFSET_KEY = 'mbgLtNgNtpRefclockOffset';
+
+/** The parts of a card, each loaded by its own request. */
+export type Part = 'samples' | 'status' | 'comparison' | 'snmp' | 'reqrate' | 'refclock';
+
+/**
+ * Everything one card shows. A part is null when it has never been loaded
+ * (or, for snmp, when the server has no snapshot: a 404). When a part's
+ * request fails, its previous value is kept and the part is listed in
+ * `failed`, so the card can say so instead of showing it as empty.
+ */
+export interface CardData {
+  samples: Sample[] | null;
+  status: Status | null;
+  comparison: Comparison | null;
+  snmp: Snmp | null;
+  reqrate: ReqRates | null;
+  /** Numeric refclock offset points only (text points record changes as text and are ignored). */
+  refclockOffset: { t_ns: string; ns: number }[] | null;
+  /** Parts whose latest request failed. */
+  failed: Part[];
+}
+
+type Outcome<T> = { ok: true; value: T } | { ok: false };
+
+function attempt<T>(p: Promise<T>, what: string): Promise<Outcome<T>> {
+  return p.then(
+    (value) => ({ ok: true as const, value }),
+    (err) => {
+      console.error(`card: ${what} unavailable`, err);
+      return { ok: false as const };
+    },
+  );
+}
+
+/**
+ * Loads one card's data for the last hour (the API's default range). prev is
+ * the card's current data: a part whose request fails keeps its value.
+ */
+export async function loadCard(s: ServerInfo, prev: CardData | null = null): Promise<CardData> {
+  const base = `/api/v1/servers/${s.id}`;
+  const failed: Part[] = [];
+  const keep = <K extends Part>(part: K, key: keyof CardData, o: Outcome<unknown>) => {
+    if (o.ok) return o.value;
+    failed.push(part);
+    return prev ? prev[key] : null;
+  };
+  const [samples, status, comparison, snmp] = await Promise.all([
+    attempt(getJSON<Sample[]>(`${base}/samples`), 'samples'),
+    attempt(getJSON<Status>(`${base}/status`), 'status'),
+    attempt(getJSON<Comparison>(`${base}/comparison`), 'comparison'),
+    s.snmp
+      ? attempt(getOptional<Snmp>(`${base}/snmp`), 'snmp')
+      : Promise.resolve({ ok: true as const, value: null }),
+  ]);
+  const out: CardData = {
+    samples: keep('samples', 'samples', samples) as Sample[] | null,
+    status: keep('status', 'status', status) as Status | null,
+    comparison: keep('comparison', 'comparison', comparison) as Comparison | null,
+    snmp: keep('snmp', 'snmp', snmp) as Snmp | null,
+    reqrate: null,
+    refclockOffset: null,
+    failed,
+  };
+  if (out.snmp) {
+    const metrics =
+      out.snmp.profile === 'ltng'
+        ? attempt(
+            getJSON<{ points: MetricPoint[] }>(`${base}/snmp/metrics?key=${REFCLOCK_OFFSET_KEY}&idx=0`),
+            'refclock offset',
+          )
+        : Promise.resolve({ ok: true as const, value: null });
+    const [rr, m] = await Promise.all([attempt(getJSON<ReqRates>(`${base}/reqrate`), 'request rate'), metrics]);
+    out.reqrate = keep('reqrate', 'reqrate', rr) as ReqRates | null;
+    if (m.ok) {
+      out.refclockOffset = m.value ? numericPoints(m.value.points) : null;
+    } else {
+      out.refclockOffset = keep('refclock', 'refclockOffset', m) as CardData['refclockOffset'];
+    }
+  }
+  return out;
+}

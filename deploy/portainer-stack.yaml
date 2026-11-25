@@ -1,0 +1,123 @@
+# TickTrace stack for Portainer (Stacks > Add stack > Web editor / Repository).
+#
+# Target environment: a STANDALONE Docker environment. A Swarm environment
+# ignores `network_mode: host`, and TickTrace needs the host network for kernel
+# timestamps and for reaching the NTP servers directly.
+#
+# Variables (set them in Portainer's "Environment variables" section):
+#   required
+#     DB_PASSWORD   password of the ticktrace database role
+#     SECRET_KEY    key that encrypts stored secrets (SNMP communities etc.);
+#                   keep it stable, changing it makes stored secrets unreadable
+#                   DB_PASSWORD is interpolated into the database URL, so it must
+#                   be URL-safe, e.g. `openssl rand -hex 24`
+#   required for the admin area (the public dashboard runs without them)
+#     ADMIN_USER    name of the first admin account. Used only while no admin
+#                   account exists; without one nobody can log in to /admin
+#     ADMIN_PASSWORD  its first password (must be changed at the first login).
+#                   Remove it after the first start. Or mount a secret and set
+#                   TICKTRACE_ADMIN_PASSWORD_FILE below instead
+#   required behind a Host-rewriting proxy
+#     PUBLIC_ORIGIN the URL users reach TickTrace at, e.g.
+#                   https://clock.example.org (scheme://host[:port]); the admin
+#                   area's cross-site check trusts this origin, so it does
+#                   not depend on the proxy passing Host through
+#   optional
+#     TICKTRACE_TAG image tag to run (default 0.1, a major.minor release tag)
+#     LISTEN        listen address of the web interface (default 0.0.0.0:8080)
+#     TRUSTED_PROXIES  addresses or CIDRs of the reverse proxies whose
+#                   X-Forwarded-* headers are believed, e.g. 127.0.0.1,10.0.0.0/8
+#                   (default none: the TCP peer is the client)
+#     HSTS          1 sends Strict-Transport-Security on HTTPS requests; needs
+#                   TRUSTED_PROXIES (default 0: leave HSTS to the proxy)
+#     CSP_REPORT_ONLY  1 sends the Content-Security-Policy as Report-Only
+#                   instead of enforcing it, to debug a blocked resource
+#                   (default 0: enforced; a warning is logged while it is 1)
+#     FRAME_ANCESTORS  who may frame the public pages, a CSP source list, e.g.
+#                   'self' https://wall.example.org (default 'self'; the admin
+#                   area is never framed)
+#     WS_PER_CLIENT_MAX  time WebSocket connections per client address, 0-512,
+#                   0 = no per-client cap (default 8 with TRUSTED_PROXIES,
+#                   otherwise 0)
+#     DB_MAX_CONNS  database connection pool size, 2-1000 (default 16)
+#
+# The image is published by the GitHub account techniker; a fork that
+# publishes its own image replaces it below.
+#
+# Dependabot does not read this file (it only finds standard compose file
+# names), so bump its image references by hand together with compose.yaml.
+
+services:
+  ticktrace:
+    image: ghcr.io/techniker/ticktrace:${TICKTRACE_TAG:-0.1}
+    network_mode: host
+    restart: unless-stopped
+    # No ports: with host networking the app binds LISTEN directly on the host.
+    environment:
+      TICKTRACE_DB_URL: postgres://ticktrace:${DB_PASSWORD:?set DB_PASSWORD}@127.0.0.1:5432/ticktrace?sslmode=disable
+      TICKTRACE_LISTEN: ${LISTEN:-0.0.0.0:8080}
+      TICKTRACE_SECRET_KEY: ${SECRET_KEY:?set SECRET_KEY}
+      # Admin area. An empty value is the same as leaving the variable out.
+      # First admin account, read only while no admin account exists.
+      TICKTRACE_ADMIN_USER: ${ADMIN_USER:-}
+      TICKTRACE_ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      # Alternative to ADMIN_PASSWORD: a file holding the password (a mounted
+      # secret). Set only one of the two.
+      # TICKTRACE_ADMIN_PASSWORD_FILE: /run/secrets/ticktrace_admin_password
+      # Origin users reach the app at; trusted by the admin cross-site check.
+      TICKTRACE_PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-}
+      # Reverse proxies whose X-Forwarded-For/-Proto/-Host are believed.
+      TICKTRACE_TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
+      # 1: Strict-Transport-Security on HTTPS requests (needs trusted proxies).
+      TICKTRACE_HSTS: ${HSTS:-0}
+      # 0: the Content-Security-Policy is enforced; 1: Report-Only (debugging).
+      TICKTRACE_CSP_REPORT_ONLY: ${CSP_REPORT_ONLY:-0}
+      # CSP frame-ancestors of the public pages; empty means 'self'.
+      TICKTRACE_FRAME_ANCESTORS: ${FRAME_ANCESTORS:-}
+      # Time WebSocket connections per client address; empty means the default.
+      TICKTRACE_WS_PER_CLIENT_MAX: ${WS_PER_CLIENT_MAX:-}
+      # Database connection pool size; empty means 16.
+      TICKTRACE_DB_MAX_CONNS: ${DB_MAX_CONNS:-}
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      # The distroless image has no shell or curl, so the binary probes itself
+      # (GET /healthz on the loopback address of TICKTRACE_LISTEN).
+      test: ["CMD", "/ticktrace", "healthcheck"]
+      interval: 30s
+      timeout: 6s
+      retries: 3
+      start_period: 30s
+
+  db:
+    image: timescale/timescaledb-ha:pg17@sha256:b286f9a93a551db170f79af2c7f8e1db5e49e200337322f92c9443810e173cc3
+    restart: unless-stopped
+    # TickTrace creates about two dozen TimescaleDB jobs (aggregate refresh,
+    # columnstore and retention policies). Created together, they come due
+    # together, which the image's default of 16 job workers cannot serve ("out
+    # of background workers"). 32 job workers leave headroom; the worker process
+    # pool must hold them plus the 10 parallel query workers and 4 permanent
+    # workers (launcher, one scheduler per database, logical replication
+    # launcher): 32 + 10 + 4 = 46, rounded up to 48. TimescaleDB telemetry is
+    # off.
+    command: ["postgres", "-c", "timescaledb.max_background_workers=32", "-c", "max_worker_processes=48", "-c", "timescaledb.telemetry_level=off"]
+    # Reachable from the host (where the app runs) only.
+    ports: ["127.0.0.1:5432:5432"]
+    environment:
+      POSTGRES_USER: ticktrace
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD}
+      POSTGRES_DB: ticktrace
+    volumes:
+      - ticktrace-db:/home/postgres/pgdata
+    healthcheck:
+      # Over TCP: the image's init phase listens only on the unix socket, so a
+      # socket probe could report healthy before 127.0.0.1:5432 accepts connections.
+      test: ["CMD-SHELL", "pg_isready -U ticktrace -d ticktrace -h 127.0.0.1"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+volumes:
+  ticktrace-db:

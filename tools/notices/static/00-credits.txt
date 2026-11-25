@@ -1,0 +1,8 @@
+FreeType credit (required by the FreeType License)
+
+Portions of this software are copyright © 2010 The FreeType Project (www.freetype.org). All rights reserved.
+
+Applies to: github.com/golang/freetype, a Go port of FreeType (see its entry
+below). Its README states that it derives from FreeType, copyright 1996-2010.
+The year is that of the FreeType version the port derives from, as the licence
+asks ("replace <year> with the value from the FreeType version you actually use").

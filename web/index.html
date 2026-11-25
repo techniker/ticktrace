@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark light" />
+    <title>TickTrace</title>
+    <!-- Theme before first paint (no flash): a kiosk ?theme on /clock/...,
+         else the stored choice (see src/lib/theme.ts). Inline on purpose;
+         the CSP allows it by hash (computed from the built file
+         at startup; internal/httpsec TestThemeScriptHash checks it). -->
+    <script id="tt-theme">
+      (function () {
+        var t = null;
+        if (location.pathname.indexOf('/clock/') === 0) t = new URLSearchParams(location.search).get('theme');
+        if (t !== 'dark' && t !== 'light') {
+          try {
+            t = localStorage.getItem('ticktrace.theme');
+          } catch (e) {
+            t = null;
+          }
+        }
+        if (t === 'dark' || t === 'light') document.documentElement.setAttribute('data-theme', t);
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

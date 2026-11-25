@@ -1,0 +1,42 @@
+# Weekly check that Meinberg's official MIB archive is unchanged:
+# re-downloads it and compares its SHA-256 with the committed hash. A failure
+# means new MIBs were published and have to be reviewed, committed and
+# regenerated. Scheduled runs use the default branch.
+name: MIB archive check
+
+on:
+  schedule:
+    # Mondays 04:17 UTC, off the hour.
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  archive-hash:
+    name: Meinberg MIB archive hash
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GOTOOLCHAIN: local
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: "1.26.10"
+          cache-dependency-path: go.sum
+
+      # TICKTRACE_MIB_DOWNLOAD=1 enables the download subtest, which otherwise
+      # skips. The output is checked for its PASS line so that a skipped
+      # subtest cannot pass the job.
+      - name: TestArchiveHash (download)
+        env:
+          TICKTRACE_MIB_DOWNLOAD: "1"
+        run: |
+          set -o pipefail
+          go test ./internal/snmp/meinberg/mibs/ -run '^TestArchiveHash$' -count=1 -v | tee test.log
+          grep -q -- '--- PASS: TestArchiveHash/official' test.log

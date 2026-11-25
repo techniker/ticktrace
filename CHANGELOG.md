@@ -1,0 +1,35 @@
+# Changelog
+
+All notable changes to TickTrace are listed here. Versions follow [Semantic Versioning](https://semver.org/).
+
+## 0.1.0 — first release
+
+### Measurement
+- NTP polling of every configured server on a fixed 64 s epoch grid, with kernel receive timestamps where the platform provides them; measurement intervals from 1 s to 1024 s per server (below 16 s only for servers you operate).
+- Offset θ with a stated uncertainty bound u for every measurement; Kiss-o'-Death and RATE back-off honoured.
+- Common-view comparison Δ of every server against a reference server or the ensemble median, one per epoch, using the minimum-delay sample.
+- Status per server (synchronized, refclock degraded, outside operator limit, unsynchronized, unreachable, rate limited, refused) with a 7-day timeline.
+- Stability statistics (Allan, modified Allan and time deviation with confidence intervals), checked against published reference values.
+- Raw data with compressed long-term aggregates and configurable retention on TimescaleDB.
+
+### Meinberg devices
+- SNMP profiles for LANTIME devices (LTNG MIB): refclock state, satellites, refclock offset, NTP state, clients and request rate, temperature, power supplies, links and pending alarms with their MIB descriptions.
+- External events and alarm numbers unknown to the MIB are not listed; alarms can be hidden from the public dashboard.
+
+### Public dashboard
+- Server cards with θ ± u, Δ, a readable θ chart with axes, device status chips and expandable device details with their own charts; click a chart to enlarge it.
+- Analog, LED and digital clocks corrected for the visitor's network link, with an optional minute beep, a full-screen view and direct addresses (`/analog`, `/led`, `/digital`).
+- Compare page: Δ of all public servers and their correlation matrix.
+- Light and dark themes; mobile friendly.
+- No server addresses in any public response.
+
+### Embeddable graphs
+- PNG graphs at stable addresses (offset, comparison, request rate, refclock offset, temperature, satellites, stability) in light and dark, up to 2000 × 1200, with a gallery of copyable HTML snippets.
+
+### Administration
+- Admin area with argon2id passwords, optional TOTP two-factor authentication with recovery codes, server-side sessions, layered CSRF protection, sign-in throttling and lockout, an enforced Content Security Policy and an append-only audit log.
+- Management of servers, SNMP targets, operator limits, comparison mode, dashboard settings, links and texts, graphs, retention and users.
+- Command line for the same tasks, audited as `cli`; `ticktrace admin reset-2fa` for a lost authenticator; a health check that needs no configuration.
+
+### Deployment
+- Docker image (amd64, arm64) and a Portainer stack; third-party notices shipped in the image.

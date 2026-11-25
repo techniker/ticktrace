@@ -1,0 +1,177 @@
+{
+ "schema": "ticktrace-stats-golden/1",
+ "kind": "sp1065_9pt",
+ "description": "NIST SP 1065 Tables 29/30 (NBS Monograph 140) 9-point frequency set integrated to 10 phase points (x0 = 0), tau0 = 1 s.",
+ "tau0": 1.0,
+ "N": 10,
+ "nan_count": 0,
+ "frequency": [
+  892.0,
+  809.0,
+  823.0,
+  798.0,
+  671.0,
+  644.0,
+  883.0,
+  903.0,
+  677.0
+ ],
+ "phase": [
+  0.0,
+  892.0,
+  1701.0,
+  2524.0,
+  3322.0,
+  3993.0,
+  4637.0,
+  5520.0,
+  6423.0,
+  7100.0
+ ],
+ "published": {
+  "oadev": [
+   {
+    "m": 1,
+    "tau": 1.0,
+    "n": 8,
+    "published": "91.22945",
+    "oracle": 91.22944974074983,
+    "allantools": 91.22944974074983
+   },
+   {
+    "m": 2,
+    "tau": 2.0,
+    "n": 6,
+    "published": "85.95287",
+    "oracle": 85.952869837681,
+    "allantools": 85.952869837681
+   }
+  ],
+  "mdev": [
+   {
+    "m": 1,
+    "tau": 1.0,
+    "n": 8,
+    "published": "91.22945",
+    "oracle": 91.22944974074983,
+    "allantools": 91.22944974074983
+   },
+   {
+    "m": 2,
+    "tau": 2.0,
+    "n": 5,
+    "published": "74.78849",
+    "oracle": 74.78849343314786,
+    "allantools": 74.78849343314786
+   }
+  ],
+  "tdev": [
+   {
+    "m": 1,
+    "tau": 1.0,
+    "n": 8,
+    "published": "52.67135",
+    "oracle": 52.67134736584335,
+    "allantools": 52.67134736584335
+   },
+   {
+    "m": 2,
+    "tau": 2.0,
+    "n": 5,
+    "published": "86.35831",
+    "oracle": 86.35831363182895,
+    "allantools": 86.35831363182896
+   }
+  ]
+ },
+ "results": {
+  "oadev": [
+   {
+    "m": 1,
+    "tau": 1.0,
+    "n": 8,
+    "suppressed": true,
+    "oracle": 91.22944974074983,
+    "allantools": 91.22944974074983
+   },
+   {
+    "m": 2,
+    "tau": 2.0,
+    "n": 6,
+    "suppressed": true,
+    "oracle": 85.952869837681,
+    "allantools": 85.952869837681
+   }
+  ],
+  "mdev": [
+   {
+    "m": 1,
+    "tau": 1.0,
+    "n": 8,
+    "suppressed": true,
+    "oracle": 91.22944974074983,
+    "allantools": 91.22944974074983
+   },
+   {
+    "m": 2,
+    "tau": 2.0,
+    "n": 5,
+    "suppressed": true,
+    "oracle": 74.78849343314786,
+    "allantools": 74.78849343314786
+   }
+  ],
+  "tdev": [
+   {
+    "m": 1,
+    "tau": 1.0,
+    "n": 8,
+    "suppressed": true,
+    "oracle": 52.67134736584335,
+    "allantools": 52.67134736584335
+   },
+   {
+    "m": 2,
+    "tau": 2.0,
+    "n": 5,
+    "suppressed": true,
+    "oracle": 86.35831363182895,
+    "allantools": 86.35831363182896
+   }
+  ],
+  "mtie": [
+   {
+    "m": 1,
+    "tau": 1.0,
+    "n": 9,
+    "suppressed": true,
+    "oracle": 903.0,
+    "allantools": 903.0
+   },
+   {
+    "m": 2,
+    "tau": 2.0,
+    "n": 8,
+    "suppressed": true,
+    "oracle": 1786.0,
+    "allantools": 1786.0
+   },
+   {
+    "m": 4,
+    "tau": 4.0,
+    "n": 6,
+    "suppressed": true,
+    "oracle": 3322.0,
+    "allantools": 3322.0
+   }
+  ]
+ },
+ "environment": {
+  "python": "3.12.15",
+  "numpy": "2.4.6",
+  "scipy": "1.17.1",
+  "allantools": "2024.06",
+  "platform": "linux/x86_64",
+  "base_image": "python:3.12.15-slim@sha256:a0f57064cbdcd6285fa45f51237ab0b35ea8ebaed06a1f5973e89e19dfb86704"
+ }
+}

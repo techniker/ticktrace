@@ -1,0 +1,253 @@
+# Tests only: nothing in this workflow logs in to a registry, pushes an image
+# or writes to the repository. Images are published by release.yml, on
+# version tags only; release.yml calls this workflow (workflow_call) and
+# publishes only if every job here passes. Under workflow_call the event is
+# the caller's (push of the tag), so all jobs run, the oracle check included
+# (a new tag has no "before" commit).
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  # Nightly statistics-oracle determinism check (job "oracle"); the other jobs
+  # skip scheduled runs. Off the hour, when scheduled runs are less delayed.
+  schedule:
+    - cron: "41 2 * * *"
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+# Pull requests: a newer push cancels the running check. Every other run
+# (push to main, nightly, dispatch, release call) gets its own group, so none
+# cancels or queues behind another. The "ci-" prefix keeps the group distinct
+# from release.yml's own group when this workflow is called from there.
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  go:
+    name: Go (vet, tests, database tests)
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      # Same image and readiness probe as `make test-db` and compose.yaml
+      # (`make db-image-check` keeps the references equal), pinned by digest:
+      # the pg17 index of 2026-10-20 (also tagged pg17.11-ts2.30.2), the
+      # newest one at least two weeks old on 2026-11-24. Bumped by hand, see
+      # README, "Database image".
+      db:
+        image: timescale/timescaledb-ha:pg17@sha256:b286f9a93a551db170f79af2c7f8e1db5e49e200337322f92c9443810e173cc3
+        env:
+          POSTGRES_USER: ticktrace
+          POSTGRES_PASSWORD: ticktrace-test-pw
+          POSTGRES_DB: ticktrace
+        ports:
+          - 55432:5432
+        # pg_isready over TCP: the image's init phase listens only on the unix
+        # socket, so a socket probe can report ready too early.
+        options: >-
+          --health-cmd "pg_isready -U ticktrace -d ticktrace -h 127.0.0.1"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 24
+          --health-start-period 30s
+    env:
+      GOTOOLCHAIN: local
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          # Same Go release as the Dockerfile build stage.
+          go-version: "1.26.10"
+          cache-dependency-path: go.sum
+
+      - name: gofmt
+        run: |
+          unformatted="$(gofmt -l .)"
+          if [ -n "$unformatted" ]; then
+            echo "::error::gofmt needed for:"
+            echo "$unformatted"
+            exit 1
+          fi
+
+      - name: go vet
+        run: go vet ./...
+
+      # The compose files, the stack file, the Makefile and the README name
+      # the same database image digest as the service container above.
+      - name: Database image pinned consistently
+        run: make db-image-check
+
+      # Native Linux runner, so the kernel-timestamp tests run here (the
+      # equivalent of `make test-linux`). Database tests skip without
+      # TICKTRACE_TEST_DB_URL and run in the next step.
+      - name: go test
+        run: go test ./...
+
+      - name: Turn off TimescaleDB telemetry
+        env:
+          DB_CONTAINER: ${{ job.services.db.id }}
+        run: |
+          docker exec -e PGPASSWORD=ticktrace-test-pw "$DB_CONTAINER" \
+            psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ticktrace -d ticktrace \
+            -c "ALTER SYSTEM SET timescaledb.telemetry_level = 'off'" \
+            -c "SELECT pg_reload_conf()"
+
+      # Same command as `make test-db`, against the service container.
+      # -p 1: the packages share the database.
+      - name: go test (database)
+        env:
+          TICKTRACE_TEST_DB_URL: postgres://ticktrace:ticktrace-test-pw@127.0.0.1:55432/ticktrace?sslmode=disable
+        run: go test -p 1 ./internal/store/... ./internal/comparer/... ./internal/graphsvc/... ./internal/admin/... ./internal/cli/... -count=1
+
+  web:
+    name: Web (svelte-check, unit tests, build)
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          # Same Node release as the Dockerfile web stage (engines: >=22.18).
+          node-version: "22.23.4"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - run: npm ci --no-audit --no-fund
+      - run: npm run check
+      # Palette check (scripts/check-palette.mjs) and vitest.
+      - run: npm test
+      - run: npm run build
+
+  notices:
+    name: Third-party notices are current
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      GOTOOLCHAIN: local
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          # Same Go release as the Dockerfile build stage.
+          go-version: "1.26.10"
+          cache-dependency-path: go.sum
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          # Same Node release as the Dockerfile web stage.
+          node-version: "22.23.4"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      # The npm entries come from the web build, the Go entries from the
+      # module cache. Fails when go.mod, go.sum or package-lock.json changed
+      # without `make notices`.
+      - run: make web
+      - run: go mod download
+      - name: make notices-check
+        run: make notices-check
+
+  e2e:
+    name: Browser tests (Playwright, docker compose)
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The runner image tag in web/e2e/compose.yaml must equal the
+      # @playwright/test version pinned in web/e2e/package.json, or Playwright
+      # finds no browsers. Dependabot bumps the two separately; this step
+      # fails such a pull request until both match.
+      - name: Playwright image matches @playwright/test
+        run: |
+          want="$(jq -r '.devDependencies["@playwright/test"]' web/e2e/package.json)"
+          if ! grep -Eq "image: mcr\.microsoft\.com/playwright:v${want//./\\.}-noble\$" web/e2e/compose.yaml; then
+            echo "::error file=web/e2e/compose.yaml::Playwright image tag must be v${want}-noble (web/e2e/package.json)"
+            exit 1
+          fi
+
+      # The same compose stack as locally: app image built from the
+      # Dockerfile, seeded TimescaleDB, and the runner in
+      # mcr.microsoft.com/playwright. reconnect.spec.ts stops and restarts the
+      # app container through the runner's Docker socket.
+      - name: make e2e
+        run: make e2e
+
+  oracle:
+    name: Statistics oracle determinism (amd64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      # Runs nightly and on demand; on push and pull requests only when the
+      # statistics code, the oracle or this workflow changed.
+      - name: Changed paths
+        id: paths
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          case "$EVENT" in
+            pull_request) base="$PR_BASE" ;;
+            push) base="$PUSH_BEFORE" ;;
+            *) base="" ;;
+          esac
+          if [ -z "$base" ] || ! git cat-file -e "${base}^{commit}" 2>/dev/null; then
+            run=true
+          elif git diff --name-only "$base" HEAD -- \
+              internal/stats tools/stats-oracle Makefile .github/workflows/ci.yml | grep -q .; then
+            run=true
+          else
+            run=false
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+          echo "oracle check: run=$run (event $EVENT, base ${base:-none})"
+
+      # The oracle image is pinned to linux/amd64 (tools/stats-oracle/README.md),
+      # so the check needs an amd64 runner to run without emulation.
+      - name: Runner is amd64
+        if: steps.paths.outputs.run == 'true'
+        run: test "$(uname -m)" = x86_64
+
+      - name: make golden
+        if: steps.paths.outputs.run == 'true'
+        run: make golden
+
+      - name: Golden files unchanged
+        if: steps.paths.outputs.run == 'true'
+        run: |
+          git diff --exit-code -- internal/stats/testdata/golden
+          untracked="$(git ls-files --others --exclude-standard -- internal/stats/testdata/golden)"
+          if [ -n "$untracked" ]; then
+            echo "::error::make golden produced uncommitted files:"
+            echo "$untracked"
+            exit 1
+          fi

@@ -1,0 +1,148 @@
+# End-to-end run: the app, a throwaway database and the browser runner on a
+# private network. Nothing is published to the host and nothing is shared with
+# the development stack, so it runs beside it. Use `make e2e`. The database is
+# seeded with a fixed fixture (seed.sql) and the app runs without monitoring,
+# so no packet reaches any NTP or SNMP target. The compose project name comes
+# from `make e2e` (E2E_PROJECT, default ticktrace-e2e).
+#
+# The admin area needs HTTPS: its session cookie is Secure with the __Host-
+# prefix, which browsers refuse from http://ticktrace:8080. The `tls` service
+# is a Caddy reverse proxy with its internal CA in front of the app; the admin
+# tests use https://tls and accept the unknown CA (ignoreHTTPSErrors). This is
+# also the documented way to test the admin area locally.
+name: ticktrace-e2e
+
+services:
+  db:
+    image: timescale/timescaledb-ha:pg17@sha256:b286f9a93a551db170f79af2c7f8e1db5e49e200337322f92c9443810e173cc3
+    # Same worker and telemetry settings as the main compose.yaml (see there).
+    command: ["postgres", "-c", "timescaledb.max_background_workers=32", "-c", "max_worker_processes=48", "-c", "timescaledb.telemetry_level=off"]
+    environment:
+      POSTGRES_USER: ticktrace
+      POSTGRES_PASSWORD: e2e-only
+      POSTGRES_DB: ticktrace
+    healthcheck:
+      # Over TCP: the init phase only listens on the unix socket.
+      test: ["CMD", "pg_isready", "-U", "ticktrace", "-d", "ticktrace", "-h", "127.0.0.1"]
+      interval: 2s
+      timeout: 3s
+      retries: 60
+      start_period: 5s
+
+  ticktrace:
+    build:
+      context: ../..
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+    environment:
+      TICKTRACE_DB_URL: postgres://ticktrace:e2e-only@db:5432/ticktrace?sslmode=disable
+      TICKTRACE_LISTEN: 0.0.0.0:8080
+      # Throwaway key for this run only.
+      TICKTRACE_SECRET_KEY: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=
+      # Bridge networking is fine here: the run checks the page, not timestamps.
+      TICKTRACE_ALLOW_BRIDGE: "1"
+      # Serve the seeded data only: no NTP probing or SNMP polling of any
+      # target, and nothing rewrites the seeded status.
+      TICKTRACE_NO_MONITOR: "1"
+      # TEST ONLY: the first admin account of this throwaway stack. The
+      # password exists only here and in admin.spec.ts; the test changes it
+      # at first login, and the database is deleted after the run.
+      TICKTRACE_ADMIN_USER: e2e-admin
+      TICKTRACE_ADMIN_PASSWORD: test-only-initial-harbour-lantern
+
+  tls:
+    # TLS in front of the app with Caddy's internal CA (nothing published to
+    # the host). Tag caddy:2.10.2-alpine, pinned by digest. Caddy 2.10.2 was
+    # released 2025-08-23; this image build is dated 2026-02-11.
+    image: caddy:2.10.2-alpine@sha256:4c6e91c6ed0e2fa03efd5b44747b625fec79bc9cd06ac5235a779726618e530d
+    depends_on: [ticktrace]
+    restart: "no"
+    command: ["caddy", "reverse-proxy", "--from", "https://tls", "--to", "http://ticktrace:8080", "--internal-certs"]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--no-check-certificate", "-O", "/dev/null", "https://tls/healthz"]
+      interval: 2s
+      timeout: 3s
+      retries: 60
+
+  seed:
+    # Loads seed.sql once the app has applied its migrations, then stays up
+    # (healthy) so the browser run can depend on it.
+    image: timescale/timescaledb-ha:pg17@sha256:b286f9a93a551db170f79af2c7f8e1db5e49e200337322f92c9443810e173cc3
+    depends_on: [ticktrace]
+    restart: "no"
+    environment:
+      PGPASSWORD: e2e-only
+    volumes:
+      - ./seed.sql:/seed.sql:ro
+    entrypoint:
+      - sh
+      - -c
+      - |
+        set -e
+        until psql -h db -U ticktrace -d ticktrace -tAc 'SELECT 1 FROM server_status_current LIMIT 0' >/dev/null 2>&1; do sleep 1; done
+        psql -v ON_ERROR_STOP=1 -q -h db -U ticktrace -d ticktrace -f /seed.sql
+        touch /tmp/seeded
+        trap 'exit 0' TERM INT
+        while :; do sleep 1; done
+    healthcheck:
+      test: ["CMD", "test", "-f", "/tmp/seeded"]
+      interval: 2s
+      timeout: 3s
+      retries: 90
+
+  playwright:
+    # The tag must equal the @playwright/test version in package.json.
+    image: mcr.microsoft.com/playwright:v1.64.1-noble
+    depends_on:
+      seed:
+        condition: service_healthy
+      tls:
+        condition: service_healthy
+    environment:
+      BASE_URL: http://ticktrace:8080
+      # The admin area over TLS (see the tls service).
+      ADMIN_URL: https://tls
+      # The compose project, for reconnect.spec.ts.
+      E2E_PROJECT: ${E2E_PROJECT:-ticktrace-e2e}
+      # Optional arguments for a narrowed run (see the command below).
+      E2E_ARGS: ${E2E_ARGS:-}
+      CI: "1"
+      SHOT_DIR: /screenshots
+      E2E_DOCKER: "1"
+    volumes:
+      - ./:/e2e:ro
+      # Screenshots of the responsive run (git-ignored).
+      - ./screenshots:/screenshots
+      # reconnect.spec.ts stops and starts this project's app container
+      # (found by its compose labels) through the Docker Engine API. This
+      # gives the runner control of the local Docker daemon; it touches no
+      # other container.
+      - /var/run/docker.sock:/var/run/docker.sock
+    working_dir: /work
+    command:
+      - sh
+      - -c
+      - |
+        set -e
+        until curl -sf http://ticktrace:8080/healthz >/dev/null; do sleep 1; done
+        cp -r /e2e/. /work/
+        npm ci --no-audit --no-fund
+        # One project after the other (see playwright.config.ts). A failure
+        # in one does not stop the next, except that manage needs the state
+        # the admin project leaves. E2E_ARGS narrows a run, for example
+        # "--project=main beep.spec.ts --repeat-each=10".
+        if [ -n "$${E2E_ARGS:-}" ]; then exec npx playwright test $${E2E_ARGS}; fi
+        set +e
+        rc=0
+        npx playwright test --project=main || rc=1
+        npx playwright test --project=admin; admin=$$?
+        if [ $$admin -eq 0 ]; then
+          npx playwright test --project=manage || rc=1
+        else
+          rc=1
+          echo "manage: not run, because the admin project failed (it needs the account state admin.spec.ts leaves)"
+        fi
+        npx playwright test --project=reconnect || rc=1
+        exit $$rc

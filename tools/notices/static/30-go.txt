@@ -1,0 +1,12 @@
+Go standard library and runtime (compiled into the ticktrace binary)
+Licence: BSD-3-Clause, with the accompanying patent grant
+Copyright 2009 The Go Authors
+Source: https://go.dev (https://github.com/golang/go); the release is the one named in the Dockerfile's build stage
+------------------------------------------------------------------------------
+[LICENSE]
+
+@include $GOROOT/LICENSE
+
+[PATENTS]
+
+@include $GOROOT/PATENTS

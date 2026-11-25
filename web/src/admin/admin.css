@@ -1,0 +1,567 @@
+/* Admin area. Loaded with the admin chunk only. Colours and the font come
+   from theme.css; every class is prefixed so nothing leaks into the public
+   pages. */
+
+.adm {
+  max-width: 72rem;
+  margin: 0 auto;
+  padding: 0 1rem 3rem;
+}
+
+.adm-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.5rem 2rem;
+  padding: 1rem 0;
+  border-bottom: 1px solid var(--rule);
+}
+.adm-brand {
+  color: var(--text);
+  font-weight: 700;
+  text-decoration: none;
+}
+.adm-brand small {
+  margin-left: 0.5rem;
+  padding: 0.05rem 0.4rem;
+  border: 1px solid var(--rule);
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  font-weight: 400;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.adm-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.25rem;
+}
+.adm-nav a {
+  color: var(--text-muted);
+  text-decoration: none;
+}
+.adm-nav a[aria-current='page'] {
+  color: var(--text);
+  border-bottom: 1px solid var(--accent);
+}
+.adm-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  margin-left: auto;
+}
+.adm-user {
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+.adm-user b {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.adm-main {
+  padding-top: 1.5rem;
+}
+.adm-main:focus {
+  outline: none;
+}
+.adm h1 {
+  margin: 0 0 1rem;
+  font-size: 1.35rem;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.adm h2 {
+  margin: 0 0 0.75rem;
+  font-size: 1rem;
+  font-weight: 600;
+}
+.adm p {
+  margin: 0 0 0.75rem;
+  max-width: 65ch;
+}
+.adm-muted {
+  color: var(--text-muted);
+}
+
+/* The sign-in and forced-change views: one narrow column. */
+.adm-gate {
+  max-width: 26rem;
+  margin: 0 auto;
+  padding-top: clamp(1.5rem, 8vh, 5rem);
+}
+
+.adm-gate > .adm-hint,
+.adm-form > .adm-hint {
+  margin-top: 0.5rem;
+}
+
+.adm-panel {
+  margin: 0 0 1.5rem;
+  padding: 1.25rem;
+  border: 1px solid var(--rule);
+  background: var(--surface);
+}
+.adm-panel > :last-child {
+  margin-bottom: 0;
+}
+
+/* Forms */
+.adm-form {
+  display: grid;
+  gap: 1rem;
+  max-width: 26rem;
+}
+.adm-field {
+  display: grid;
+  gap: 0.3rem;
+  align-content: start;
+  min-width: 0;
+}
+.adm-field label {
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+.adm-field input {
+  width: 100%;
+  padding: 0.55rem 0.65rem;
+  border: 1px solid var(--rule);
+  border-radius: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+.adm-field input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  border-color: var(--accent);
+}
+.adm-field input[aria-invalid='true'] {
+  border-color: var(--bad);
+}
+.adm-code {
+  letter-spacing: 0.25em;
+  font-size: 1.15rem;
+}
+.adm-hint {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}
+.adm-hint[data-ok='true'] {
+  color: var(--ok);
+}
+
+.adm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1rem;
+}
+.adm-btn {
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--accent);
+  border-radius: 0;
+  background: var(--accent);
+  color: var(--bg);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+/* A link that looks like a button. */
+a.adm-btn {
+  display: inline-block;
+  color: var(--bg);
+  text-decoration: none;
+}
+.adm-btn[data-kind='plain'] {
+  border-color: var(--rule);
+  background: transparent;
+  color: var(--text);
+  font-weight: 400;
+}
+.adm-btn[data-kind='danger'] {
+  border-color: var(--bad);
+  background: transparent;
+  color: var(--bad);
+}
+.adm-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.adm-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* Messages */
+.adm-msg {
+  margin: 0 0 1rem;
+  padding: 0.55rem 0.75rem;
+  border: 1px solid var(--rule);
+  border-left-width: 3px;
+  max-width: 65ch;
+}
+.adm-msg[data-kind='error'] {
+  border-color: var(--bad);
+  color: var(--bad);
+}
+.adm-msg[data-kind='warn'] {
+  border-color: var(--warn);
+}
+.adm-msg[data-kind='ok'] {
+  border-color: var(--ok);
+}
+.adm-notice {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+/* Definition rows (overview, account status). */
+.adm-facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.35rem 1.5rem;
+  margin: 0 0 1rem;
+}
+.adm-facts dt {
+  color: var(--text-muted);
+}
+.adm-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* For password managers: a username field that is present but not shown. */
+.adm-offscreen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (max-width: 30rem) {
+  .adm-facts {
+    grid-template-columns: 1fr;
+    gap: 0 1rem;
+  }
+  .adm-facts dd {
+    margin-bottom: 0.5rem;
+  }
+  .adm-panel {
+    padding: 1rem;
+  }
+}
+
+/* ---- Management pages ---- */
+
+.adm-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  margin-bottom: 1rem;
+}
+.adm-head h1 {
+  margin: 0;
+}
+.adm-crumb {
+  margin: 0 0 0.75rem;
+  font-size: 0.85rem;
+}
+
+.adm-field textarea,
+.adm-field select,
+.adm-select {
+  width: 100%;
+  padding: 0.55rem 0.65rem;
+  border: 1px solid var(--rule);
+  border-radius: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+.adm-field textarea {
+  min-height: 7rem;
+  resize: vertical;
+}
+.adm-field textarea:focus-visible,
+.adm-field select:focus-visible,
+.adm-select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  border-color: var(--accent);
+}
+.adm-field [aria-invalid='true'] {
+  border-color: var(--bad);
+}
+.adm-field-error {
+  margin: 0;
+  color: var(--bad);
+  font-size: 0.85rem;
+}
+/* A value with its unit side by side. */
+.adm-with-unit {
+  display: grid;
+  grid-template-columns: 1fr 5.5rem;
+  gap: 0.5rem;
+}
+.adm-form[data-wide] {
+  max-width: 44rem;
+}
+.adm-cols {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  gap: 1rem;
+  align-items: start;
+}
+.adm-form[data-wide='full'] {
+  max-width: none;
+}
+/* Columns for controls that cannot shrink much (date and time fields). */
+.adm-cols[data-min='wide'] {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+}
+.adm-check {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+.adm-check input {
+  accent-color: var(--accent);
+}
+.adm-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
+}
+fieldset.adm-group {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+fieldset.adm-group > legend {
+  padding: 0;
+  margin-bottom: 0.5rem;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
+.adm-table-wrap {
+  overflow-x: auto;
+  margin: 0 0 1rem;
+  border: 1px solid var(--rule);
+}
+.adm-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+.adm-table th,
+.adm-table td {
+  padding: 0.45rem 0.7rem;
+  border-bottom: 1px solid var(--rule);
+  text-align: left;
+  vertical-align: top;
+  white-space: nowrap;
+}
+.adm-table td.wrap {
+  white-space: normal;
+  /* Break between words; inside one only when it cannot fit a line. */
+  overflow-wrap: break-word;
+  min-width: 11rem;
+}
+.adm-table th {
+  color: var(--text-muted);
+  font-weight: 400;
+  background: var(--surface);
+}
+.adm-table tr:last-child td {
+  border-bottom: 0;
+}
+.adm-table .num {
+  text-align: right;
+}
+.adm-table tr[data-best='true'] td {
+  background: var(--surface-2);
+}
+
+.adm-tag {
+  display: inline-block;
+  padding: 0 0.4rem;
+  border: 1px solid var(--rule);
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}
+.adm-tag[data-kind='ok'] {
+  border-color: var(--ok);
+  color: var(--ok);
+}
+.adm-tag[data-kind='warn'] {
+  border-color: var(--warn);
+  color: var(--warn);
+}
+.adm-tag[data-kind='bad'] {
+  border-color: var(--bad);
+  color: var(--bad);
+}
+
+.adm-btn[data-size='small'] {
+  padding: 0.15rem 0.55rem;
+  font-size: 0.85rem;
+}
+.adm-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+/* In a table the row stays one line; the table scrolls inside its frame. */
+.adm-table .adm-row-actions {
+  flex-wrap: nowrap;
+}
+/* On a narrow screen a table marked data-stack shows each row as a block of
+   "label: value" lines (the label comes from the cell's data-label), so no
+   column is cut off. */
+@media (max-width: 45rem) {
+  .adm-table[data-stack] > thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .adm-table[data-stack],
+  .adm-table[data-stack] > tbody,
+  .adm-table[data-stack] > tbody > tr,
+  .adm-table[data-stack] > tbody > tr > td {
+    display: block;
+  }
+  .adm-table[data-stack] > tbody > tr {
+    padding: 0.6rem 0.7rem;
+    border-bottom: 1px solid var(--rule);
+  }
+  .adm-table[data-stack] > tbody > tr:last-child {
+    border-bottom: 0;
+  }
+  .adm-table[data-stack] > tbody > tr > td {
+    display: grid;
+    grid-template-columns: 6.5rem minmax(0, 1fr);
+    gap: 0.5rem;
+    padding: 0.15rem 0;
+    border: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    min-width: 0;
+  }
+  .adm-table[data-stack] > tbody > tr > td::before {
+    content: attr(data-label);
+    color: var(--text-muted);
+  }
+  .adm-table[data-stack] > tbody > tr > td:not([data-label]) {
+    display: block;
+  }
+  .adm-table[data-stack] > tbody > tr > td:not([data-label])::before {
+    content: none;
+  }
+  .adm-table[data-stack] .adm-row-actions {
+    flex-wrap: wrap;
+  }
+  .adm-table[data-stack] .adm-table-detail {
+    position: static;
+    width: auto;
+  }
+}
+
+/* The details under a table row stay in view while the table is scrolled sideways. */
+.adm-table-detail {
+  position: sticky;
+  left: 0.7rem;
+  width: min(100%, calc(100vw - 5rem));
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.adm-dialog {
+  width: min(32rem, calc(100vw - 2rem));
+  padding: 1.25rem;
+  border: 1px solid var(--rule);
+  background: var(--surface);
+  color: var(--text);
+}
+.adm-dialog::backdrop {
+  background: rgb(0 0 0 / 0.6);
+}
+.adm-dialog h2 {
+  margin: 0 0 0.75rem;
+  font-size: 1rem;
+  font-weight: 600;
+}
+.adm-dialog p {
+  margin: 0 0 0.75rem;
+}
+
+.adm-raw {
+  margin: 0;
+  padding: 0.75rem;
+  border: 1px solid var(--rule);
+  background: var(--bg);
+  font: inherit;
+  font-size: 0.8rem;
+  overflow-x: auto;
+  max-height: 24rem;
+}
+.adm details {
+  margin: 0 0 1rem;
+}
+.adm summary {
+  cursor: pointer;
+  color: var(--accent);
+}
+.adm-list {
+  margin: 0 0 1rem;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--rule);
+}
+.adm-list > li {
+  padding: 0.75rem;
+  border-bottom: 1px solid var(--rule);
+}
+.adm-list > li:last-child {
+  border-bottom: 0;
+}
+.adm-item-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+.adm-item-head > :first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+/* Server-rendered Markdown of a text block. */
+.adm-preview {
+  padding: 0.75rem;
+  border: 1px dashed var(--rule);
+  overflow-wrap: anywhere;
+}
+.adm-preview > :first-child {
+  margin-top: 0;
+}
+.adm-preview > :last-child {
+  margin-bottom: 0;
+}

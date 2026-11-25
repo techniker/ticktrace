@@ -1,0 +1,26 @@
+# VCS, tooling and local state
+.git
+.github
+.DS_Store
+**/.DS_Store
+
+# Secrets and local configuration
+.env
+.env.*
+
+# Not needed to build the image
+docs
+bin
+dist
+deploy
+tools
+compose.yaml
+Dockerfile
+.dockerignore
+web/e2e
+**/node_modules
+web/playwright-report
+web/test-results
+
+# Rebuilt inside the image by the web stage
+internal/web/dist/app
