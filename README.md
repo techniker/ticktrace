@@ -2,7 +2,7 @@
 
 TickTrace monitors NTP servers and records how each one behaves over time. It polls every configured server on a fixed schedule, takes kernel receive timestamps where the platform provides them, and stores each measurement (offset, delay, uncertainty, stratum, reference id, leap indicator) in TimescaleDB. Results are served through a small HTTP API. Accuracy of the measurement is the overriding design goal, which is why the service insists on running with host networking.
 
-## Install (Portainer stack)
+## Install
 
 Create a stack with the following compose file and set `DB_PASSWORD` (it is interpolated into the database URL, so it must be URL-safe, for example `openssl rand -hex 24`) and `SECRET_KEY` (generate with `openssl rand -base64 32`) in the stack's environment variables.
 
