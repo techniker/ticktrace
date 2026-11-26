@@ -232,6 +232,57 @@ func TestMbgOSSnapshotUntested(t *testing.T) {
 	require.Nil(t, snap.TempC)
 }
 
+// TestMbgOSSnapshotMicroSync decodes the walk recorded from a microSync trx.
+// The receiver reports state 4, coldBoot in the MEINBERG-OS-MIB, while it
+// tracks 25 good satellites and the system is synchronised to it; the label
+// is shown as the MIB defines it.
+func TestMbgOSSnapshotMicroSync(t *testing.T) {
+	snap := build(t, fixture(t, microSyncWalk), ProfileMbgOS)
+	str := func(s string) *string { return &s }
+	i64 := func(i int64) *int64 { return &i }
+	want := Snapshot{
+		Profile:  ProfileMbgOS,
+		AtNs:     2000_000_000_000,
+		Device:   Device{SysDescr: str("microSync trx")},
+		Untested: true,
+		Refclocks: []Refclock{{
+			Index:         1,
+			Model:         "GNS183", // slot CLK1; the MRI1 and IO1 slots hold no card ("n/a")
+			Family:        FamilyUnclassified,
+			ActiveFamily:  FamilyUnclassified,
+			State:         "coldBoot",
+			SatsGood:      i64(25),
+			SatsInView:    i64(33),
+			LeapAnnounced: str("noData"),
+			Position:      &Position{Text: str("Lat.: 50 deg 0 min 0.0000 sec N, Long.: 10 deg 0 min 0.0000 sec E, Alt.: 100m")},
+		}},
+		NTP: NTP{State: "sync", Stratum: i64(1)},
+	}
+	require.Equal(t, want, snap)
+
+	// Hidden by default: no position and no sysDescr in the public form.
+	pub, err := json.Marshal(snap.RedactPosition().RedactIdentifiers())
+	require.NoError(t, err)
+	require.NotContains(t, string(pub), "position")
+	require.NotContains(t, string(pub), "microSync")
+
+	// The sysref and PTP subtrees are collected (stored, not in the snapshot).
+	poll, err := Collect(context.Background(), fixture(t, microSyncWalk), ProfileMbgOS, time.Now)
+	require.NoError(t, err)
+	got := map[string]Value{}
+	for _, v := range poll.Values {
+		got[v.Name+"."+v.Index] = v
+	}
+	require.Equal(t, "GNSS1 (CLK1)", *got["mbgOsSysrefGlbStateMasterRef.0"].Str)
+	require.Equal(t, "synchronized", got["mbgOsSysrefGlbStateSysSync.0"].Label)
+	require.EqualValues(t, -8, *got["mbgOsSysrefSrcStateOffset.5"].Int)
+	require.Equal(t, "ptp01", *got["mbgOsPtpMiscStackAlias.1"].Str)
+	require.EqualValues(t, 6, *got["mbgOsPtpDefaultDsClockClass.1"].Uint)
+	require.EqualValues(t, 37, *got["mbgOsPtpTimePropDsUTCOffset.1"].Uint)
+	require.Equal(t, "00:00:5e:ff:fe:00:53:01", *got["mbgOsPtpDefaultDsClockIdentity.1"].Str)
+	require.True(t, IdentifierObjects["mbgOsPtpDefaultDsClockIdentity"])
+}
+
 func TestSnapshotMIBSentinelsAreAbsent(t *testing.T) {
 	s := walkVariant(t, m400Walk, []string{
 		"5597.30.0.1.3.1.2.1", "5597.30.0.1.3.1.3.1", "5597.30.0.1.3.1.4.1", "5597.30.0.1.3.1.5.1",

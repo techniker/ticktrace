@@ -23,6 +23,7 @@ func TestWalkFileParse(t *testing.T) {
 .1.3.6.1.2.1.1.9.0 = Gauge32: 58
 .1.3.6.1.2.1.1.10.0 = Counter64: 248735
 .1.3.6.1.2.1.1.11.0 = Counter64: 18446744073709551615
+.1.3.6.1.2.1.1.12.0 = Hex-STRING: 1C 20 00 00 
 `
 	require.NoError(t, os.WriteFile(p, []byte(data), 0o600))
 	s, err := FromWalkFile(p)
@@ -44,6 +45,7 @@ func TestWalkFileParse(t *testing.T) {
 	require.Equal(t, snmp.VarBind{OID: "1.3.6.1.2.1.1.9.0", Type: snmp.VBUnsigned, Uint: 58}, get("1.3.6.1.2.1.1.9.0"))
 	require.Equal(t, snmp.VarBind{OID: "1.3.6.1.2.1.1.10.0", Type: snmp.VBCounter64, Uint: 248735}, get("1.3.6.1.2.1.1.10.0"))
 	require.Equal(t, uint64(18446744073709551615), get("1.3.6.1.2.1.1.11.0").Uint)
+	require.Equal(t, snmp.VarBind{OID: "1.3.6.1.2.1.1.12.0", Type: snmp.VBString, Str: "\x1c\x20\x00\x00"}, get("1.3.6.1.2.1.1.12.0"))
 }
 
 func TestWalkFileWalkAndGet(t *testing.T) {

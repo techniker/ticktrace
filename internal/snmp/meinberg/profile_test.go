@@ -16,6 +16,8 @@ import (
 const (
 	m400Walk  = "testdata/lantime-m400-fw7.10.walk"
 	mbgosWalk = "testdata/mbgos-synthetic.walk"
+	// microSyncWalk is recorded from a microSync trx (redacted).
+	microSyncWalk = "testdata/microsync-trx.walk"
 )
 
 // walkVariant writes the fixture with lines containing any of drop removed
@@ -59,6 +61,10 @@ func TestDetectFixture(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, ProfileMbgOS, p)
 
+	p, err = Detect(ctx, fixture(t, microSyncWalk))
+	require.NoError(t, err)
+	require.Equal(t, ProfileMbgOS, p)
+
 	empty := filepath.Join(t.TempDir(), "e.walk")
 	require.NoError(t, os.WriteFile(empty, nil, 0o600))
 	s, err := snmptest.FromWalkFile(empty)
@@ -83,6 +89,10 @@ func TestDetectByProbeWhenSysObjectIDGeneric(t *testing.T) {
 	require.Equal(t, ProfileLTNG, p)
 
 	p, err = Detect(ctx, walkVariant(t, mbgosWalk, []string{"1.3.6.1.2.1.1.2.0"}, generic))
+	require.NoError(t, err)
+	require.Equal(t, ProfileMbgOS, p)
+
+	p, err = Detect(ctx, walkVariant(t, microSyncWalk, []string{"1.3.6.1.2.1.1.2.0"}, generic))
 	require.NoError(t, err)
 	require.Equal(t, ProfileMbgOS, p)
 

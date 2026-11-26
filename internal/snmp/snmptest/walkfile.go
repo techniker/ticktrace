@@ -27,8 +27,9 @@ type walkSession struct {
 // "..." is stripped; \" is a literal quote, so the sysDescr value keeps the
 // quotes the device returns),
 // bare unquoted strings, `= ""` (empty string), INTEGER, Gauge32, Counter32,
-// Unsigned32, Counter64, OID, Timeticks and untyped numbers (raw timeticks).
-// Other types become VBOther with the text kept in Str.
+// Unsigned32, Counter64, OID, Timeticks, untyped numbers (raw timeticks) and
+// Hex-STRING (the bytes, as a string varbind, like an octet string from a
+// device). Other types become VBOther with the text kept in Str.
 func FromWalkFile(path string) (snmp.Session, error) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -95,6 +96,16 @@ func parseLine(line string) (snmp.VarBind, error) {
 	case "Counter64":
 		vb.Type = snmp.VBCounter64
 		vb.Uint, err = strconv.ParseUint(val, 10, 64)
+	case "Hex-STRING":
+		var b []byte
+		for _, h := range strings.Fields(val) {
+			var x uint64
+			if x, err = strconv.ParseUint(h, 16, 8); err != nil {
+				break
+			}
+			b = append(b, byte(x))
+		}
+		vb.Type, vb.Str = snmp.VBString, string(b)
 	case "OID":
 		vb.Type, vb.Str = snmp.VBOID, strings.TrimPrefix(val, ".")
 	case "Timeticks":
