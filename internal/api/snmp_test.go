@@ -224,12 +224,63 @@ func TestMetricsServesOnlyAllowlist(t *testing.T) {
 		assert.True(t, known, name)
 		assert.Equal(t, 200, get(t, h, "/api/v1/servers/1/snmp/metrics?key="+name+"&idx=0").Code, name)
 	}
-	for _, name := range []string{"mbgLtNgEthPortLinkState", "mbgLtNgClusterMasterIp", "mbgLtNgNtpStratum"} {
+	for _, name := range []string{"mbgLtNgEthPortLinkState", "mbgLtNgClusterMasterIp", "mbgLtNgNtpStratum",
+		"mbgOsNtpRefclkDelay", "mbgOsNtpPeerOffset", "mbgOsSysrefGlbStateMasterRefAccuracy", "mbgOsPtpPortDsPortState"} {
 		_, known := meinberg.ObjectByName(name)
 		require.True(t, known, name)
 		rec := get(t, h, "/api/v1/servers/1/snmp/metrics?key="+name)
 		assert.Equal(t, 404, rec.Code, name)
 		assert.Equal(t, get(t, h, "/api/v1/servers/1/snmp/metrics?key=notAnObject").Body.String(), rec.Body.String(), name)
+	}
+}
+
+// The MEINBERG-OS refclock offset is served under the refclock row the
+// snapshot names (the dashboard's chart).
+func TestMetricsMbgOSRefclockOffset(t *testing.T) {
+	fs := snmpFixture(t, true)
+	fs.metrics = []metricPoint{{AtNs: 7, SNMPMetricRow: store.SNMPMetricRow{Key: "mbgOsNtpRefclkOffset", Idx: "1", Int: i64(-3000)}}}
+	rec := get(t, New(fs, "host", ""), "/api/v1/servers/1/snmp/metrics?key=mbgOsNtpRefclkOffset&idx=1")
+	require.Equal(t, 200, rec.Code)
+	assert.Contains(t, rec.Body.String(), `"int":-3000`)
+}
+
+// A MEINBERG-OS snapshot carries its own fields; the PTP clock and port
+// identities (MAC-derived) are served only when identifiers are shown.
+func TestSNMPEndpointMbgOSFields(t *testing.T) {
+	body := func(hideIDs bool) string {
+		fs := snmpFixtureIDs(t, true, hideIDs)
+		ri, acc, cls := int64(1), int64(6), int64(6)
+		raw, err := json.Marshal(meinberg.Snapshot{
+			Profile: "mbgos", AtNs: 1_000_000_000,
+			NTP:    meinberg.NTP{State: "sync", RefclockOffsetNs: i64(-3000), RefclockIndex: &ri},
+			Sysref: &meinberg.Sysref{MasterRef: str("GNSS1 (CLK1)"), AccuracyNs: &acc, SysSync: "synchronized"},
+			PTP: []meinberg.PTPInstance{{Index: 1, Running: "yes", Interface: str("lan2:0"), PortState: "disabled",
+				ClockClass: &cls, ClockAccuracy: "accurateTo100ns", TimeSource: "gps",
+				ClockIdentity: str("00:00:5e:ff:fe:00:53:01"), PortIdentity: str("00:00:5e:ff:fe:00:53:01/1"),
+				GMClockIdentity: str("00:00:5e:ff:fe:00:53:01"), ParentPortIdentity: str("00:00:5e:ff:fe:00:53:01/0")}},
+		})
+		require.NoError(t, err)
+		fs.snapProf, fs.snapRaw = "mbgos", raw
+		rec := get(t, newHandler(fs, "host", "", fixedNow), "/api/v1/servers/1/snmp")
+		require.Equal(t, 200, rec.Code)
+		return rec.Body.String()
+	}
+	for _, hide := range []bool{true, false} {
+		b := body(hide)
+		for _, want := range []string{`"refclock_offset_ns":-3000`, `"refclock_index":1`, `"master_ref":"GNSS1 (CLK1)"`,
+			`"accuracy_ns":6`, `"sys_sync":"synchronized"`, `"port_state":"disabled"`, `"clock_class":6`,
+			`"clock_accuracy":"accurateTo100ns"`, `"time_source":"gps"`, `"interface":"lan2:0"`} {
+			assert.Contains(t, b, want, "hide %v", hide)
+		}
+		if hide {
+			assert.NotContains(t, b, "00:00:5e")
+			assert.NotContains(t, b, "identity")
+		} else {
+			assert.Contains(t, b, `"clock_identity":"00:00:5e:ff:fe:00:53:01"`)
+			assert.Contains(t, b, `"gm_clock_identity"`)
+			assert.Contains(t, b, `"port_identity"`)
+			assert.Contains(t, b, `"parent_port_identity"`)
+		}
 	}
 }
 

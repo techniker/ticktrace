@@ -13,7 +13,8 @@
 export type ThemeName = 'dark' | 'light';
 
 /**
- * Series colours in order of use.
+ * Series colours in order of use, ten per theme, so that an overlay of up to
+ * ten servers needs no repeated colour.
  * - dark: Okabe & Ito (2008), "Color Universal Design", without black (it
  *   vanishes on the dark surface) and without vermillion #D55E00, which no
  *   red status colour could be kept ΔE00 10 away from under protanopia and
@@ -23,10 +24,20 @@ export type ThemeName = 'dark' | 'light';
  *   purple), then Paul Tol's "muted" wine and indigo. Tol "bright" minus its
  *   yellow, cyan and grey was evaluated and rejected: #EE6677 is only 3.09:1
  *   on white and its blue/green pair falls to ΔE00 8.6 under tritanopia.
+ * The first six of each theme (CORE_SERIES) are unchanged and keep ΔE00 ≥ 10
+ * under every simulated deficiency. Colours 7 to 10 were found by a search
+ * over the sRGB grid (step 8) that keeps 3:1 on the chart background and
+ * ΔE00 ≥ 10 from every status colour under every vision, and maximises the
+ * smallest pairwise ΔE00 of the whole set under normal vision and the three
+ * simulations, then picked by eye on both surfaces: dark adds violet, light
+ * grey, bronze and plum; light adds violet, cornflower, magenta and olive.
+ * Ten colours cannot all stay ΔE00 10 apart under every deficiency; the
+ * whole set keeps ΔE00 ≥ 15 under normal vision and ≥ 8 under each
+ * simulation (see palettecheck.ts).
  */
 export const SERIES: Record<ThemeName, readonly string[]> = {
-  dark: ['#E69F00', '#56B4E9', '#009E73', '#F0E442', '#0072B2', '#CC79A7'],
-  light: ['#0072B2', '#D55E00', '#009E73', '#CC79A7', '#882255', '#332288'],
+  dark: ['#E69F00', '#56B4E9', '#009E73', '#F0E442', '#0072B2', '#CC79A7', '#9C7CFF', '#D0D0D0', '#7C6212', '#905080'],
+  light: ['#0072B2', '#D55E00', '#009E73', '#CC79A7', '#882255', '#332288', '#5028F8', '#5890F8', '#C800A0', '#709048'],
 };
 
 export interface ThemeTokens {
@@ -71,12 +82,17 @@ export const TOKENS: Record<ThemeName, ThemeTokens> = {
 export const chartBackground = (t: ThemeName): string => TOKENS[t].surface;
 
 /**
- * Dash patterns that accompany the colours in overlays (index-aligned).
- * Series i gets colour i mod 6 and dash i mod 4 (both themes have 6 colours),
- * so a colour/dash combination repeats from the 13th overlaid series on
- * (lcm(6, 4) = 12); from there the legend label is the only distinguishing cue.
+ * Dash patterns that accompany the colours in overlays. Overlay series i is
+ * drawn in colour i mod n (n = 10 colours per theme) and dash pattern
+ * floor(i / n) mod 4 (overlayDash): the first ten series are solid and told
+ * apart by colour (dashes do not read on dense data), the next ten repeat the
+ * colours dashed, and so on; a colour/dash combination repeats from the 41st
+ * series on. The legend label and the cursor tooltip name every series.
  */
 export const DASHES: readonly number[][] = [[], [8, 4], [2, 3], [10, 3, 2, 3]];
+
+/** The dash pattern of overlay series i with n colours (see DASHES). */
+export const overlayDash = (i: number, n: number): number[] => DASHES[Math.floor(i / n) % DASHES.length];
 
 export interface ChartTheme {
   dark: boolean;

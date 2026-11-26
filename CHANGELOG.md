@@ -2,6 +2,15 @@
 
 All notable changes to TickTrace are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.1.2
+
+### Added
+- Meinberg microSync: system reference (master reference, accuracy, sync state), refclock offset as a chart and an embeddable graph, PTP status per instance (port state, clock class and accuracy, TAI−UTC offset, traceability, time source), power supply status, load average, CPU load and link states. PTP clock identities follow the "show identifiers" setting.
+- Time charts: a cursor tooltip with the time and every visible series' value; legend entries hide or show their series.
+
+### Changed
+- Ten distinguishable series colours per theme (validated for contrast and colour-vision deficiency), so up to ten servers never share a colour; legend swatches are filled.
+
 ## 0.1.1
 
 ### Fixed

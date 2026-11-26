@@ -19,7 +19,7 @@ type Palette struct {
 
 var palettes = map[Theme]Palette{
 	ThemeDark: {
-		Series:    []string{"#E69F00", "#56B4E9", "#009E73", "#F0E442", "#0072B2", "#CC79A7"},
+		Series:    []string{"#E69F00", "#56B4E9", "#009E73", "#F0E442", "#0072B2", "#CC79A7", "#9C7CFF", "#D0D0D0", "#7C6212", "#905080"},
 		Bg:        "#0e1013",
 		Surface:   "#151820",
 		Surface2:  "#1b1f29",
@@ -32,7 +32,7 @@ var palettes = map[Theme]Palette{
 		Bad:       "#e65a46",
 	},
 	ThemeLight: {
-		Series:    []string{"#0072B2", "#D55E00", "#009E73", "#CC79A7", "#882255", "#332288"},
+		Series:    []string{"#0072B2", "#D55E00", "#009E73", "#CC79A7", "#882255", "#332288", "#5028F8", "#5890F8", "#C800A0", "#709048"},
 		Bg:        "#f6f7f9",
 		Surface:   "#ffffff",
 		Surface2:  "#eef0f4",
@@ -47,8 +47,9 @@ var palettes = map[Theme]Palette{
 }
 
 // Dashes are the dash patterns (px) that accompany the colours in overlays,
-// index-aligned with palette.ts DASHES: series i gets colour i mod 6 and
-// dash i mod 4, so colour is never the only cue.
+// index-aligned with palette.ts DASHES: series i gets colour i mod 10 and
+// dash i mod 4, so colour is never the only cue in a PNG (which has no
+// cursor tooltip to name a line).
 var Dashes = [][]float64{{}, {8, 4}, {2, 3}, {10, 3, 2, 3}}
 
 // PaletteFor returns the palette of a theme; the empty theme is dark (the

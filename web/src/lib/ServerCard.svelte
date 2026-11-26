@@ -7,7 +7,17 @@
   // (hidden identifiers or position) are not shown at all.
   import { onMount } from 'svelte';
   import type { CardData, Part, ServerInfo } from './api';
-  import { alarmDescShown, familyLabel, latestDelta, latestSample, sortByT, syncTone } from './card';
+  import {
+    alarmDescShown,
+    familyLabel,
+    latestDelta,
+    latestSample,
+    ptpAccuracyText,
+    ptpSourceText,
+    ptpTone,
+    sortByT,
+    syncTone,
+  } from './card';
   import CardChart from './charts/CardChart.svelte';
   import { rateSeries, refclockSeries, thetaSeries } from './charts/card';
   import {
@@ -184,9 +194,20 @@
             NTP {snap.ntp.state}
           </li>
         {/if}
+        {#each snap.ptp ?? [] as p (p.index)}
+          <li class="chip tone-{ptpTone(p.port_state)}" data-testid="ptp-state" title="PTP instance {p.index}: port state">
+            <span class="swatch" data-shape={toneShape(ptpTone(p.port_state))} aria-hidden="true"></span>
+            PTP{p.interface ? ` ${p.interface}` : ''} {p.running === 'yes' ? (p.port_state ?? '—') : 'not running'}
+          </li>
+        {/each}
         {#if snap.ntp.refclock_offset_ns !== undefined}
           <li class="chip" title="refclock offset as the device reports it">
             <span class="k">refclock</span> <span data-testid="refclock-offset">{formatExactNs(snap.ntp.refclock_offset_ns)}</span>
+          </li>
+        {/if}
+        {#if snap.load_avg && snap.load_avg.length > 0}
+          <li class="chip" title="load average over 1, 5 and 15 minutes, as the device reports it">
+            <span class="k">load</span> <span data-testid="load-avg">{snap.load_avg.join(' ')}</span>
           </li>
         {/if}
         {#if snap.clients !== undefined}
@@ -264,15 +285,68 @@
           {/each}
           </div>
           {/if}
+          {#if (snap.ptp ?? []).length > 0}
+          <div class="col" data-testid="col-ptp">
+          <h4 class="col-head">PTP</h4>
+          {#each snap.ptp ?? [] as p (p.index)}
+            <div class="refclock" data-testid="ptp-{p.index}">
+              <div class="rc-head">PTP {p.index}{p.interface ? ` · ${p.interface}` : ''}</div>
+              <dl class="fields">
+                <dt>running</dt><dd>{p.running}</dd>
+                {#if p.port_state}<dt>port state</dt><dd data-testid="ptp-port-state">{p.port_state}</dd>{/if}
+                {#if p.clock_class !== undefined}<dt>clock class</dt><dd data-testid="ptp-class">{p.clock_class}</dd>{/if}
+                {#if p.clock_accuracy}
+                  <dt>clock accuracy</dt><dd data-testid="ptp-accuracy">{ptpAccuracyText(p.clock_accuracy)}</dd>
+                {/if}
+                {#if p.utc_offset_s !== undefined}
+                  <dt>TAI − UTC</dt>
+                  <dd data-testid="ptp-utc">{p.utc_offset_s} s{p.utc_offset_valid === 'no' ? ' (not valid)' : ''}</dd>
+                {/if}
+                {#if p.time_traceable || p.frequency_traceable}
+                  <dt>traceable</dt>
+                  <dd data-testid="ptp-traceable">time {p.time_traceable ?? '—'} · frequency {p.frequency_traceable ?? '—'}</dd>
+                {/if}
+                {#if p.time_source}<dt>time source</dt><dd data-testid="ptp-source">{ptpSourceText(p.time_source)}</dd>{/if}
+                {#if p.unicast_slaves !== undefined}<dt>unicast slaves</dt><dd data-testid="ptp-slaves">{p.unicast_slaves}</dd>{/if}
+                {#if p.clock_identity}<dt>clock identity</dt><dd data-testid="ptp-clock-id">{p.clock_identity}</dd>{/if}
+                {#if p.port_identity}<dt>port identity</dt><dd>{p.port_identity}</dd>{/if}
+                {#if p.gm_clock_identity}<dt>grandmaster</dt><dd>{p.gm_clock_identity}</dd>{/if}
+                {#if p.parent_port_identity}<dt>parent port</dt><dd>{p.parent_port_identity}</dd>{/if}
+              </dl>
+            </div>
+          {/each}
+          </div>
+          {/if}
           <div class="col" data-testid="col-device">
           <h4 class="col-head">Device</h4>
           <dl class="fields">
+            {#if snap.sysref?.master_ref}
+              <dt>system reference</dt><dd data-testid="sysref-ref">{snap.sysref.master_ref}</dd>
+            {/if}
+            {#if snap.sysref?.accuracy_ns !== undefined}
+              <dt title="mbgOsSysrefGlbStateMasterRefAccuracy">reference accuracy</dt>
+              <dd data-testid="sysref-accuracy">{formatExactNs(snap.sysref.accuracy_ns).replace(/^\+/, '')}</dd>
+            {/if}
+            {#if snap.sysref?.variance !== undefined}
+              <dt title="mbgOsSysrefGlbStateMasterRefVariance: no unit given by the MIB">reference variance</dt>
+              <dd data-testid="sysref-variance">{snap.sysref.variance}</dd>
+            {/if}
+            {#if snap.sysref?.sys_sync}
+              <dt>system sync</dt><dd data-testid="sysref-sync">{snap.sysref.sys_sync}</dd>
+            {/if}
             {#if snap.temp_c !== undefined}<dt>temperature</dt><dd data-testid="temp">{snap.temp_c} °C</dd>{/if}
             {#if snap.psu && snap.psu.length > 0}
               <dt>PSU</dt><dd data-testid="psu">{snap.psu.map((p) => `${p.index} ${p.status}`).join(', ')}</dd>
             {/if}
             {#if snap.links && snap.links.length > 0}
-              <dt>link</dt><dd data-testid="links">{snap.links.map((l) => `${l.index} ${l.state}`).join(', ')}</dd>
+              <dt>link</dt><dd data-testid="links">{snap.links.map((l) => `${l.name || l.index} ${l.state}`).join(', ')}</dd>
+            {/if}
+            {#if snap.load_avg && snap.load_avg.length > 0}
+              <dt title="1, 5 and 15 minutes">load average</dt><dd data-testid="load-detail">{snap.load_avg.join(' / ')}</dd>
+            {/if}
+            {#if snap.cpu_load_pct && snap.cpu_load_pct.length > 0}
+              <dt title="per processor, over the last minute">CPU load</dt>
+              <dd data-testid="cpu-load">{snap.cpu_load_pct.map((p) => `${p} %`).join(', ')}</dd>
             {/if}
             {#if snap.todays_clients !== undefined}<dt>clients today</dt><dd>{snap.todays_clients}</dd>{/if}
             {#if lastRate}

@@ -8,7 +8,7 @@
 // refclock offset, the correlation matrix) are cut to the last 7 days, and
 // the charts say so.
 
-import { REFCLOCK_OFFSET_KEY } from '../api';
+import { REFCLOCK_OFFSET_KEY, type MetricRef } from '../api';
 
 export type RangeKey = '1h' | '24h' | '7d' | '30d' | '1y';
 
@@ -94,8 +94,14 @@ export function reqrateUrl(id: number, r: RangeKey, nowMs: number): string {
   return `${base(id)}/reqrate?${qs(rawOnlyWindow(r, nowMs))}`;
 }
 
-export function refclockUrl(id: number, r: RangeKey, nowMs: number): string {
-  return `${base(id)}/snmp/metrics?${qs(rawOnlyWindow(r, nowMs), { key: REFCLOCK_OFFSET_KEY, idx: '0' })}`;
+/** The device refclock offset metric (default: the LTNG object; see refclockMetric). */
+export function refclockUrl(
+  id: number,
+  r: RangeKey,
+  nowMs: number,
+  metric: MetricRef = { key: REFCLOCK_OFFSET_KEY, idx: '0' },
+): string {
+  return `${base(id)}/snmp/metrics?${qs(rawOnlyWindow(r, nowMs), { key: metric.key, idx: metric.idx })}`;
 }
 
 export function matrixUrl(r: RangeKey, nowMs: number): string {

@@ -132,6 +132,74 @@ test.describe('server cards', () => {
   });
 });
 
+// A microSync (MEINBERG-OS) snapshot, as the API serves it with identifiers
+// hidden. The page gets it for server 1 in place of the seeded LANTIME one;
+// the refclock offset series comes from the real metrics endpoint.
+const MBGOS_SNAPSHOT = {
+  profile: 'mbgos',
+  at_ns: '1',
+  device: {},
+  refclocks: [{ index: 1, model: 'GNS183', family: 'unclassified', active_family: 'unclassified', state: 'coldBoot', sats_good: 25, sats_in_view: 33 }],
+  ntp: { state: 'sync', stratum: 1, refclock_offset_ns: -3000, refclock_index: 1 },
+  psu: [
+    { index: 1, status: 'Power OK' },
+    { index: 2, status: 'Power OK' },
+  ],
+  links: [
+    { index: 3, name: 'lan0', state: 'up' },
+    { index: 4, name: 'lan1', state: 'down' },
+  ],
+  sysref: { master_ref: 'GNSS1 (CLK1)', accuracy_ns: 6, variance: 13563, sys_sync: 'synchronized' },
+  ptp: [
+    {
+      index: 1, running: 'yes', interface: 'lan2:0', port_state: 'disabled', clock_class: 6,
+      clock_accuracy: 'accurateTo100ns', utc_offset_s: 37, utc_offset_valid: 'yes', time_traceable: 'yes',
+      frequency_traceable: 'yes', time_source: 'gps', unicast_slaves: 0,
+    },
+  ],
+  load_avg: ['0.18', '0.19', '0.23'],
+  cpu_load_pct: [11, 12],
+};
+
+test('a microSync card shows its system reference, PTP, power, load, links and refclock offset', async ({ page }) => {
+  // The MEINBERG-OS refclock offset metric is on the public allowlist; its delay is not.
+  const ok = await page.request.get('/api/v1/servers/1/snmp/metrics?key=mbgOsNtpRefclkOffset&idx=1');
+  expect(ok.status()).toBe(200);
+  expect((await ok.json()).points).toHaveLength(10);
+  expect((await page.request.get('/api/v1/servers/1/snmp/metrics?key=mbgOsNtpRefclkDelay&idx=1')).status()).toBe(404);
+
+  await page.route('**/api/v1/servers/1/snmp', async (route) => {
+    const real = await (await route.fetch()).json();
+    await route.fulfill({ json: { ...real, profile: 'mbgos', alarm_list: null, snapshot: MBGOS_SNAPSHOT } });
+  });
+  await page.setViewportSize({ width: 400, height: 900 });
+  await page.goto('/');
+  const snmp = page.getByTestId('card-1').getByTestId('snmp');
+  await expect(snmp.getByTestId('ptp-state')).toHaveText('PTP lan2:0 disabled');
+  await expect(snmp.getByTestId('load-avg')).toHaveText('0.18 0.19 0.23');
+  await expect(snmp.getByTestId('refclock-offset')).toHaveText('−3 µs');
+  if ((await snmp.getByTestId('device-toggle').getAttribute('aria-expanded')) !== 'true') {
+    await snmp.getByTestId('device-toggle').click();
+  }
+  await expect(snmp.getByTestId('sysref-ref')).toHaveText('GNSS1 (CLK1)');
+  await expect(snmp.getByTestId('sysref-accuracy')).toHaveText('6 ns');
+  await expect(snmp.getByTestId('sysref-variance')).toHaveText('13563');
+  await expect(snmp.getByTestId('sysref-sync')).toHaveText('synchronized');
+  await expect(snmp.getByTestId('ptp-accuracy')).toHaveText('within 100 ns');
+  await expect(snmp.getByTestId('ptp-source')).toHaveText('GNSS (GPS)');
+  await expect(snmp.getByTestId('psu')).toHaveText('1 Power OK, 2 Power OK');
+  await expect(snmp.getByTestId('links')).toHaveText('lan0 up, lan1 down');
+  await expect(snmp.getByTestId('cpu-load')).toHaveText('11 %, 12 %');
+  await expect(snmp.getByTestId('spark-refclock')).toHaveAttribute('data-points', '10');
+  // Mobile: the card does not scroll sideways.
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(0);
+
+  // The server page's chart reads the same MEINBERG-OS series.
+  await page.goto('/server/1');
+  await expect(page.getByTestId('chart-refclock').getByTestId('chart-caption')).toContainText('10 values');
+});
+
 test('no public response names a server address', async ({ request }) => {
   const paths = [
     '/api/v1/servers',

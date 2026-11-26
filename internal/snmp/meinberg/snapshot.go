@@ -36,6 +36,59 @@ type Snapshot struct {
 	TempC  *int64  `json:"temp_c,omitempty"`
 	Links  []Link  `json:"links,omitempty"`
 	Alarms *string `json:"alarms,omitempty"`
+
+	// The fields below are filled by the mbgos profile only.
+
+	// Sysref is the global system reference state.
+	Sysref *Sysref `json:"sysref,omitempty"`
+	// PTP lists the PTP instances (rows of the mbgOsPtp tables).
+	PTP []PTPInstance `json:"ptp,omitempty"`
+	// LoadAvg is the 1, 5 and 15 minute load average as the host agent
+	// reports it (UCD-SNMP-MIB laLoad, decimal strings).
+	LoadAvg []string `json:"load_avg,omitempty"`
+	// CPULoadPct is the load of each processor over the last minute in
+	// percent (HOST-RESOURCES-MIB hrProcessorLoad).
+	CPULoadPct []int64 `json:"cpu_load_pct,omitempty"`
+}
+
+// Sysref is the global system reference state of a MEINBERG-OS device. The
+// accuracy and variance are valid only while a master reference is
+// available, so they are nil without one.
+type Sysref struct {
+	MasterRef *string `json:"master_ref,omitempty"`
+	// AccuracyNs is mbgOsSysrefGlbStateMasterRefAccuracy (MIB UNITS "ns").
+	AccuracyNs *int64 `json:"accuracy_ns,omitempty"`
+	// Variance is mbgOsSysrefGlbStateMasterRefVariance verbatim: the MIB
+	// gives no unit ("master reference variance depending on oscillator
+	// type").
+	Variance *int64 `json:"variance,omitempty"`
+	// SysSync is the mbgOsSysrefGlbStateSysSync label.
+	SysSync string `json:"sys_sync,omitempty"`
+}
+
+// PTPInstance is one PTP stack instance. Labels are the MIB enum labels
+// verbatim. The MIB says every value except Running is invalid while the
+// instance is not running, so only Running and Interface are set then. The
+// clock and port identities are MAC-derived identifiers (see
+// RedactIdentifiers).
+type PTPInstance struct {
+	Index              int64   `json:"index"`
+	Running            string  `json:"running"`
+	Interface          *string `json:"interface,omitempty"`
+	PortState          string  `json:"port_state,omitempty"`
+	ClockClass         *int64  `json:"clock_class,omitempty"`
+	ClockAccuracy      string  `json:"clock_accuracy,omitempty"`
+	UTCOffsetS         *int64  `json:"utc_offset_s,omitempty"` // TAI - UTC, MIB: seconds
+	UTCOffsetValid     string  `json:"utc_offset_valid,omitempty"`
+	TimeTraceable      string  `json:"time_traceable,omitempty"`
+	FrequencyTraceable string  `json:"frequency_traceable,omitempty"`
+	TimeSource         string  `json:"time_source,omitempty"`
+	UnicastSlaves      *int64  `json:"unicast_slaves,omitempty"`
+
+	ClockIdentity      *string `json:"clock_identity,omitempty"`
+	PortIdentity       *string `json:"port_identity,omitempty"`
+	GMClockIdentity    *string `json:"gm_clock_identity,omitempty"`
+	ParentPortIdentity *string `json:"parent_port_identity,omitempty"`
 }
 
 // Device identifies the device. Model is nil: no Meinberg MIB object states
@@ -97,6 +150,32 @@ type NTP struct {
 	RefclockName     *string `json:"refclock_name,omitempty"`
 	RefclockOffsetNs *int64  `json:"refclock_offset_ns,omitempty"`
 	Version          *string `json:"version,omitempty"`
+	// RefclockIndex is the mbgOsNtpRefclkStateTable row the offset comes
+	// from (mbgos only); its metric is stored under that index.
+	RefclockIndex *int64 `json:"refclock_index,omitempty"`
+}
+
+// The metrics that hold a device's refclock offset as exact integer ns,
+// written on every poll: the LTNG string (ms) parsed by the poller, and the
+// MEINBERG-OS integer (MIB UNITS "ns", stored as is).
+const (
+	RefclockOffsetKeyLTNG  = "mbgLtNgNtpRefclockOffset"
+	RefclockOffsetKeyMbgOS = "mbgOsNtpRefclkOffset"
+)
+
+// RefclockOffsetMetric returns the metric key and index of the device's
+// refclock offset series for the snapshot's profile; ok is false when the
+// profile or snapshot names none.
+func (s Snapshot) RefclockOffsetMetric() (key, idx string, ok bool) {
+	switch s.Profile {
+	case ProfileLTNG:
+		return RefclockOffsetKeyLTNG, "0", true
+	case ProfileMbgOS:
+		if s.NTP.RefclockIndex != nil {
+			return RefclockOffsetKeyMbgOS, idxStr(*s.NTP.RefclockIndex), true
+		}
+	}
+	return "", "", false
 }
 
 // PSU is one power supply.
@@ -105,9 +184,11 @@ type PSU struct {
 	Status string `json:"status"`
 }
 
-// Link is one Ethernet port link.
+// Link is one Ethernet port link. Name is the interface name (mbgos only,
+// from IF-MIB; Index is then the ifIndex).
 type Link struct {
 	Index int64  `json:"index"`
+	Name  string `json:"name,omitempty"`
 	State string `json:"state"`
 }
 
@@ -186,12 +267,21 @@ var IdentifierObjects = map[string]bool{
 }
 
 // RedactIdentifiers returns a copy of s with every device identifier field
-// cleared: serial, firmware, sysDescr and the NTP daemon version. The
-// receiver is not modified.
+// cleared: serial, firmware, sysDescr, the NTP daemon version and the PTP
+// clock and port identities. The receiver and its slices are not modified.
 func (s Snapshot) RedactIdentifiers() Snapshot {
 	s.Device.Serial = nil
 	s.Device.Firmware = nil
 	s.Device.SysDescr = nil
 	s.NTP.Version = nil
+	if s.PTP != nil {
+		ptp := make([]PTPInstance, len(s.PTP))
+		copy(ptp, s.PTP)
+		for i := range ptp {
+			ptp[i].ClockIdentity, ptp[i].PortIdentity = nil, nil
+			ptp[i].GMClockIdentity, ptp[i].ParentPortIdentity = nil, nil
+		}
+		s.PTP = ptp
+	}
 	return s
 }

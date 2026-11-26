@@ -5,6 +5,10 @@
   // in with setData. The instance is destroyed on unmount. Time charts show
   // UTC. data-gaps / data-points describe the data for tests and assistive
   // text: breaks inserted for missing measurements, and measured points.
+  // Legend: filled swatches in the series colour (outlined and dashed for a
+  // dashed series); a click, or Enter / Space on a focused entry, hides or
+  // shows the series (the y scale refits to the visible ones), and that
+  // choice survives a rebuild (theme, new series list) by series label.
   import { onMount, untrack } from 'svelte';
   import type uPlot from 'uplot';
   import 'uplot/dist/uPlot.min.css';
@@ -43,6 +47,9 @@
   let themeTick = $state(0);
   let plot: uPlot | null = null;
   let range: [number, number] | null = null;
+  /** Labels of the series hidden from the legend by the reader. */
+  const userHidden = new Set<string>();
+  let pointer = '';
 
   const width = () => Math.max(el.clientWidth, 160);
   // Enlarged: the chart fills the overlay; what the title and the legend
@@ -71,6 +78,9 @@
     const moved = !isClick(down, [e.clientX, e.clientY]);
     down = null;
     if (moved || (e.target as Element).closest('.u-legend')) return;
+    // A tap on the plot shows the cursor tooltip there; elsewhere (axes,
+    // title) it enlarges as before.
+    if (pointer === 'touch' && (e.target as Element).closest('.u-over')) return;
     toggle(nextEnlarged(enlarged, 'click'));
   }
   function onKeyDown(e: KeyboardEvent) {
@@ -119,16 +129,63 @@
           range: (_u, mn, mx) => range ?? [mn, mx],
         };
       }
+      const seriesLabel = (s: uPlot.Series) => (typeof s.label === 'string' ? s.label : '');
+      const stroke = (u: uPlot, i: number) => {
+        const st = u.series[i].stroke;
+        const c = typeof st === 'function' ? st(u, i) : st;
+        return typeof c === 'string' ? c : '';
+      };
+      const dashed = (u: uPlot, i: number) => (u.series[i].dash?.length ?? 0) > 0;
       const opts: uPlot.Options = {
         ...spec,
         scales,
         width: width(),
         height: plotHeight(),
         tzDate: (ts) => U.tzDate(new Date(ts * 1e3), 'Etc/UTC'),
+        legend: {
+          ...spec.legend,
+          markers: {
+            width: (u, i) => (dashed(u, i) ? 2 : 0),
+            dash: (u, i) => (dashed(u, i) ? 'dashed' : 'solid'),
+            stroke: (u, i) => stroke(u, i),
+            fill: (u, i) => (dashed(u, i) ? 'transparent' : stroke(u, i)),
+          },
+        },
+        hooks: {
+          ...spec.hooks,
+          setSeries: [
+            ...(spec.hooks?.setSeries ?? []),
+            (u, si, o) => {
+              if (si === null || o.show == null || hideLegend.includes(si)) return;
+              const name = seriesLabel(u.series[si]);
+              if (o.show) userHidden.delete(name);
+              else userHidden.add(name);
+              rows[si]?.querySelector('th')?.setAttribute('aria-pressed', String(o.show));
+            },
+          ],
+        },
       };
       plot = new U(opts, data, el);
       const rows = plot.root.querySelectorAll<HTMLElement>('.u-legend .u-series');
       for (const i of hideLegend) if (rows[i]) rows[i].style.display = 'none';
+      const p = plot;
+      rows.forEach((row, i) => {
+        const th = row.querySelector('th');
+        if (i === 0 || !th || hideLegend.includes(i)) return;
+        th.tabIndex = 0;
+        th.setAttribute('role', 'button');
+        th.setAttribute('aria-pressed', String(p.series[i].show !== false));
+        th.title = 'Show or hide this series';
+        th.addEventListener('keydown', (e) => {
+          if (e.key !== 'Enter' && e.key !== ' ') return;
+          e.preventDefault();
+          th.click();
+        });
+      });
+      const hiddenNow = [...userHidden];
+      p.series.forEach((s, i) => {
+        if (i > 0 && !hideLegend.includes(i) && hiddenNow.includes(seriesLabel(s))) p.setSeries(i, { show: false });
+      });
     });
   });
 
@@ -156,7 +213,10 @@
     tabindex="0"
     aria-label={`${enlarged ? 'Shrink graph' : 'Enlarge graph'}: ${label}`}
     aria-expanded={enlarged}
-    onpointerdown={(e) => (down = [e.clientX, e.clientY])}
+    onpointerdown={(e) => {
+      down = [e.clientX, e.clientY];
+      pointer = e.pointerType;
+    }}
     onclick={onClick}
     onkeydown={onKeyDown}
   ></div>
@@ -209,6 +269,68 @@
     text-align: left;
   }
   .chart :global(.u-legend .u-marker) {
-    border-radius: 0;
+    border-radius: 2px;
+  }
+  .chart :global(.u-legend th:focus-visible) {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+  /* The cursor: a vertical line in the theme's muted text colour. */
+  .chart :global(.u-cursor-x) {
+    border-right: 1px solid var(--text-muted);
+  }
+  .chart :global(.tt) {
+    position: absolute;
+    left: 0;
+    top: 0;
+    z-index: 10;
+    pointer-events: none;
+    max-width: 100%;
+    padding: 0.4rem 0.55rem;
+    background: var(--surface);
+    color: var(--text);
+    border: 1px solid var(--rule);
+    border-radius: 4px;
+    box-shadow: 0 2px 8px color-mix(in srgb, var(--bg) 60%, transparent);
+    font-size: 0.75rem;
+    line-height: 1.35;
+    white-space: nowrap;
+  }
+  .chart :global(.tt-time) {
+    color: var(--text-muted);
+    margin-bottom: 0.2rem;
+    font-variant-numeric: tabular-nums;
+  }
+  .chart :global(.tt-row) {
+    display: flex;
+    align-items: baseline;
+    gap: 0.4rem;
+  }
+  .chart :global(.tt-swatch) {
+    flex: none;
+    width: 0.7rem;
+    height: 0.7rem;
+    border-radius: 2px;
+    align-self: center;
+  }
+  .chart :global(.tt-swatch.tt-dashed) {
+    border: 2px dashed;
+  }
+  .chart :global(.tt-name) {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
+  }
+  .chart :global(.tt-compact .tt-name) {
+    display: none;
+  }
+  .chart :global(.tt-value) {
+    margin-left: auto;
+    padding-left: 0.6rem;
+    font-variant-numeric: tabular-nums;
+  }
+  .chart :global(.tt-extra) {
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
   }
 </style>

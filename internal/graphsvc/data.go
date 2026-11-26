@@ -364,6 +364,23 @@ func (l *loader) metric(ctx context.Context, t store.SNMPTarget, key, idx string
 	return rows, nil
 }
 
+// refclockMetric names the refclock offset metric of a device from its
+// latest snapshot: the LTNG string parsed to ns, or the MEINBERG-OS integer
+// (already ns) of the refclock row the snapshot names. Without a snapshot
+// that names one, the LTNG object is read, as before profiles differed.
+func (l *loader) refclockMetric(ctx context.Context, id int64) (key, idx string, err error) {
+	snap, ok, err := l.snapshot(ctx, id)
+	if err != nil {
+		return "", "", err
+	}
+	if ok {
+		if k, i, has := snap.RefclockOffsetMetric(); has {
+			return k, i, nil
+		}
+	}
+	return keyRefclockOffset, idxRefclockOffset, nil
+}
+
 // snapshot returns the latest decoded SNMP snapshot (profile and refclocks).
 func (l *loader) snapshot(ctx context.Context, id int64) (meinberg.Snapshot, bool, error) {
 	_, _, raw, ok, err := l.st.LatestSNMPSnapshot(ctx, id)
@@ -413,7 +430,11 @@ func (l *loader) device(ctx context.Context, ty graph.Type, servers []shown, w g
 			rates = append(rates, graph.RateSeriesFrom(s.Label, rows, iv))
 			labels = append(labels, s.Label)
 		case graph.TypeRefclockOffset:
-			rows, err := l.metric(ctx, t, keyRefclockOffset, idxRefclockOffset, w)
+			key, idx, err := l.refclockMetric(ctx, s.ID)
+			if err != nil {
+				return nil, nil, err
+			}
+			rows, err := l.metric(ctx, t, key, idx, w)
 			if err != nil {
 				return nil, nil, err
 			}

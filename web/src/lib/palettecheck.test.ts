@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { SERIES, TOKENS } from './palette';
-import { CVD_MIN_DE00, checkPalette, parseThemeCss } from './palettecheck.ts';
+import {
+  CORE_SERIES,
+  CVD_FULL_MIN_DE00,
+  CVD_MIN_DE00,
+  NORMAL_MIN_DE00,
+  SERIES_MIN_COUNT,
+  checkPalette,
+  parseThemeCss,
+} from './palettecheck.ts';
 import css from '../theme.css?raw';
 import { VISIONS, minPairwise } from './colour.ts';
 
@@ -13,8 +21,33 @@ describe('checkPalette', () => {
     expect(r.ok).toBe(true);
   });
 
-  it('uses the documented ΔE00 threshold', () => {
+  it('uses the documented ΔE00 thresholds', () => {
     expect(CVD_MIN_DE00).toBe(10);
+    expect(NORMAL_MIN_DE00).toBe(15);
+    expect(CVD_FULL_MIN_DE00).toBe(8);
+    expect(CORE_SERIES).toBe(6);
+  });
+
+  it('has ten distinct colours per theme and keeps the original six first', () => {
+    for (const t of ['dark', 'light'] as const) {
+      expect(SERIES[t].length).toBeGreaterThanOrEqual(SERIES_MIN_COUNT);
+      expect(new Set(SERIES[t].map((c) => c.toLowerCase())).size).toBe(SERIES[t].length);
+    }
+    expect(SERIES.dark.slice(0, 6)).toEqual(['#E69F00', '#56B4E9', '#009E73', '#F0E442', '#0072B2', '#CC79A7']);
+    expect(SERIES.light.slice(0, 6)).toEqual(['#0072B2', '#D55E00', '#009E73', '#CC79A7', '#882255', '#332288']);
+  });
+
+  it('fails a theme with fewer than ten series colours', () => {
+    const r = checkPalette({ ...real, series: { ...SERIES, dark: SERIES.dark.slice(0, 6) } }, css);
+    expect(r.failures.join('\n')).toMatch(/dark has 6 series colours, fewer than 10/);
+  });
+
+  it('fails an added colour too close to another under normal vision', () => {
+    // A slightly lighter #CC79A7: passes contrast, but reads as the same pink.
+    const dark = [...SERIES.dark.slice(0, 9), '#D486B0'];
+    const r = checkPalette({ ...real, series: { ...SERIES, dark } }, css);
+    expect(r.ok).toBe(false);
+    expect(r.failures.join('\n')).toMatch(/dark series #CC79A7 and #D486B0 are ΔE00 [\d.]+ apart under normal, below 15/);
   });
 
   it('fails a series colour below 3:1 on the chart background', () => {

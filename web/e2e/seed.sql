@@ -128,6 +128,14 @@ SELECT ts, (extract(epoch FROM ts) * 1000000)::bigint * 1000 + 1, 1, 'mbgLtNgNtp
        NULL, '-0.003'
 FROM seed_now, generate_series(0, 50, 10) AS i, LATERAL (SELECT t0 - make_interval(secs => i * 60 + 20) AS ts) x;
 
+-- MEINBERG-OS refclock offset rows (integer ns, refclock table row 1) for
+-- the microSync card test, which serves server 1 an mbgos snapshot; the
+-- LANTIME snapshot never reads this key.
+INSERT INTO snmp_metric (t, t_ns, server_id, key, idx, int_v, text_v)
+SELECT ts, (extract(epoch FROM ts) * 1000000)::bigint * 1000, 1, 'mbgOsNtpRefclkOffset', '1',
+       -3000 + (i % 2) * 1000, NULL
+FROM seed_now, generate_series(0, 9) AS i, LATERAL (SELECT t0 - make_interval(secs => i * 60 + 20) AS ts) x;
+
 INSERT INTO ntp_req_rate (t, t_ns, server_id, rate, window_ns)
 SELECT ts, (extract(epoch FROM ts) * 1000000)::bigint * 1000, 1, 10 + (i % 4) * 0.25, 60000000000
 FROM seed_now, generate_series(0, 50) AS i, LATERAL (SELECT t0 - make_interval(secs => i * 60 + 20) AS ts) x;

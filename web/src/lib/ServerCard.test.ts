@@ -184,6 +184,84 @@ describe('ServerCard', () => {
     expect(h).toContain('data-testid="rc-position"');
   });
 
+  it('MEINBERG-OS system reference: source, accuracy in ns, raw variance, sync state', () => {
+    const h = html(
+      data({
+        snmp: {
+          ...snmp({
+            profile: 'mbgos',
+            ntp: { state: 'sync', refclock_offset_ns: -3000, refclock_index: 1 },
+            sysref: { master_ref: 'GNSS1 (CLK1)', accuracy_ns: 6, variance: 13563, sys_sync: 'synchronized' },
+            psu: [
+              { index: 1, status: 'Power OK' },
+              { index: 2, status: 'Power OK' },
+            ],
+            links: [
+              { index: 3, name: 'lan0', state: 'up' },
+              { index: 4, name: 'lan1', state: 'down' },
+            ],
+            load_avg: ['0.18', '0.19', '0.23'],
+            cpu_load_pct: [11, 12],
+          }),
+          profile: 'mbgos',
+        },
+      }),
+    );
+    expect(h).toContain('data-testid="sysref-ref">GNSS1 (CLK1)<');
+    expect(h).toContain('data-testid="sysref-accuracy">6 ns<');
+    expect(h).toContain('data-testid="sysref-variance">13563<');
+    expect(h).toContain('data-testid="sysref-sync">synchronized<');
+    expect(h).toContain('data-testid="psu">1 Power OK, 2 Power OK<');
+    expect(h).toContain('data-testid="links">lan0 up, lan1 down<');
+    expect(h).toContain('data-testid="load-avg">0.18 0.19 0.23<');
+    expect(h).toContain('data-testid="load-detail">0.18 / 0.19 / 0.23<');
+    expect(h).toContain('data-testid="cpu-load">11 %, 12 %<');
+    expect(h).toContain('data-testid="refclock-offset">−3 µs<');
+    // A LANTIME snapshot has none of these rows; its links keep their index.
+    const lt = html(data({ snmp: snmp({ links: [{ index: 1, state: 'up' }] }) }));
+    expect(lt).not.toContain('sysref-');
+    expect(lt).not.toContain('load-');
+    expect(lt).not.toContain('cpu-load');
+    expect(lt).toContain('data-testid="links">1 up<');
+  });
+
+  it('MEINBERG-OS PTP: a chip per instance and the instance fields; identities only when sent', () => {
+    const ptp = {
+      index: 1,
+      running: 'yes',
+      interface: 'lan2:0',
+      port_state: 'disabled',
+      clock_class: 6,
+      clock_accuracy: 'accurateTo100ns',
+      utc_offset_s: 37,
+      utc_offset_valid: 'yes',
+      time_traceable: 'yes',
+      frequency_traceable: 'yes',
+      time_source: 'gps',
+      unicast_slaves: 0,
+    };
+    const mk = (p: object[]) => data({ snmp: { ...snmp({ profile: 'mbgos', ptp: p as never }), profile: 'mbgos' } });
+    const h = html(mk([ptp, { index: 2, running: 'no', interface: 'lan3:0' }]));
+    expect(h).toMatch(/data-testid="ptp-state"[^>]*>.*PTP lan2:0 disabled/s);
+    expect(h).toMatch(/data-testid="ptp-state"[^>]*>.*PTP lan3:0 not running/s);
+    expect(h).toContain('data-testid="ptp-port-state">disabled<');
+    expect(h).toContain('data-testid="ptp-class">6<');
+    expect(h).toContain('data-testid="ptp-accuracy">within 100 ns<');
+    expect(h).toContain('data-testid="ptp-utc">37 s<');
+    expect(h).toContain('data-testid="ptp-traceable">time yes · frequency yes<');
+    expect(h).toContain('data-testid="ptp-source">GNSS (GPS)<');
+    expect(h).toContain('data-testid="ptp-slaves">0<');
+    expect(h).not.toContain('ptp-clock-id');
+    const shown = html(mk([{ ...ptp, clock_identity: '00:00:5e:ff:fe:00:53:01', utc_offset_valid: 'no' }]));
+    expect(shown).toContain('data-testid="ptp-clock-id">00:00:5e:ff:fe:00:53:01<');
+    expect(shown).toContain('data-testid="ptp-utc">37 s (not valid)<');
+    const master = render(ServerCard, {
+      props: { server, now: NOW, data: mk([{ ...ptp, port_state: 'master' }]) },
+    }).body;
+    expect(master).toMatch(/class="chip tone-ok[^"]*" data-testid="ptp-state"/);
+    expect(html(data({ snmp: snmp() }))).not.toContain('ptp-');
+  });
+
   it('untested profiles are flagged', () => {
     expect(html(data({ snmp: { ...snmp(), untested: true } }))).toContain('not been verified against hardware');
   });

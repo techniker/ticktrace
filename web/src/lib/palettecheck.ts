@@ -3,10 +3,12 @@
 // Series (WCAG 2.2 SC 1.4.11, "each line in a graph"): every colour at least
 // 3:1 against the chart background of its theme, not rounded.
 //
-// Series distinguishability: the minimum pairwise CIEDE2000 between the
-// series of a theme, under normal vision and simulated protanopia,
-// deuteranopia and tritanopia (Machado et al. 2009, severity 1, linear RGB),
-// must be at least CVD_MIN_DE00.
+// Series distinguishability (CIEDE2000; simulated protanopia, deuteranopia
+// and tritanopia after Machado et al. 2009, severity 1, linear RGB): each
+// theme has at least SERIES_MIN_COUNT colours; the first CORE_SERIES of them
+// stay at least CVD_MIN_DE00 apart under normal vision and every
+// simulation; the whole set stays at least NORMAL_MIN_DE00 apart under
+// normal vision and at least CVD_FULL_MIN_DE00 under every simulation.
 //
 // Status: ok / warn / bad are text, so at least 4.5:1 (SC 1.4.3) on every
 // surface they can sit on (bg, surface, surface-2), and as swatches at least
@@ -35,6 +37,30 @@ import type { ThemeName, ThemeTokens } from './palette.ts';
  * dash patterns as the second cue.
  */
 export const CVD_MIN_DE00 = 10;
+
+/** The colours that keep CVD_MIN_DE00 under every vision (the original six). */
+export const CORE_SERIES = 6;
+
+/** Colours per theme, so an overlay of up to this many servers repeats none. */
+export const SERIES_MIN_COUNT = 10;
+
+/**
+ * Minimum pairwise ΔE00 of the whole series set under normal vision.
+ * Engineering judgement as above: 1.5 × CVD_MIN_DE00, so that the ten
+ * colours read as clearly different hues or lightness steps as thin lines,
+ * not as shades of one colour.
+ */
+export const NORMAL_MIN_DE00 = 15;
+
+/**
+ * Minimum pairwise ΔE00 of the whole series set under each simulated
+ * deficiency. Ten colours that pass 3:1 on the chart surface and keep 10
+ * from the status colours cannot also keep 10 from each other under all
+ * three deficiencies (a grid search over sRGB found at most about 9.5 with
+ * the core six fixed); 8 still keeps them apart side by side, and colours
+ * 7 to 10 come with the legend labels and the cursor tooltip as second cue.
+ */
+export const CVD_FULL_MIN_DE00 = 8;
 export const SERIES_MIN_CONTRAST = 3;
 export const TEXT_MIN_CONTRAST = 4.5;
 export const SWATCH_MIN_CONTRAST = 3;
@@ -95,13 +121,26 @@ export function checkPalette(p: PaletteInput, css?: string): CheckResult {
       if (r < SERIES_MIN_CONTRAST) failures.push(`${t} series ${c} is ${f2(r)}:1 on ${bg}, below ${SERIES_MIN_CONTRAST}:1`);
     }
 
-    report.push(`${t}: minimum pairwise ΔE00 of the series (min ${CVD_MIN_DE00})`);
+    if (series.length < SERIES_MIN_COUNT)
+      failures.push(`${t} has ${series.length} series colours, fewer than ${SERIES_MIN_COUNT}`);
+    const core = series.slice(0, CORE_SERIES);
+    report.push(`${t}: minimum pairwise ΔE00 of the first ${core.length} series (min ${CVD_MIN_DE00})`);
     for (const v of VISIONS) {
-      if (series.length < 2) break;
-      const m = minPairwise(series, v);
+      if (core.length < 2) break;
+      const m = minPairwise(core, v);
       report.push(`  ${v.padEnd(12)} ${f2(m.de)}  (${m.a} / ${m.b})`);
       if (m.de < CVD_MIN_DE00)
         failures.push(`${t} series ${m.a} and ${m.b} are ΔE00 ${f2(m.de)} apart under ${v}, below ${CVD_MIN_DE00}`);
+    }
+    report.push(
+      `${t}: minimum pairwise ΔE00 of all ${series.length} series (min ${NORMAL_MIN_DE00} normal, ${CVD_FULL_MIN_DE00} simulated)`,
+    );
+    for (const v of VISIONS) {
+      if (series.length <= core.length) break;
+      const m = minPairwise(series, v);
+      const min = v === 'normal' ? NORMAL_MIN_DE00 : CVD_FULL_MIN_DE00;
+      report.push(`  ${v.padEnd(12)} ${f2(m.de)}  (${m.a} / ${m.b})`);
+      if (m.de < min) failures.push(`${t} series ${m.a} and ${m.b} are ΔE00 ${f2(m.de)} apart under ${v}, below ${min}`);
     }
 
     report.push(`${t}: status and text contrast on ${SURFACES.map((s) => tok[s]).join(' / ')}`);

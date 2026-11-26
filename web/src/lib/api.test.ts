@@ -1,6 +1,6 @@
 import { render } from 'svelte/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { loadCard, net, timeoutSignal, type CardData, type ServerInfo } from './api';
+import { loadCard, net, refclockMetric, timeoutSignal, type CardData, type ServerInfo } from './api';
 import { Cards } from './cards.svelte';
 import RefreshNote from './RefreshNote.svelte';
 
@@ -86,6 +86,33 @@ describe('loadCard', () => {
     const d = await loadCard(server, prev);
     expect(d.samples).toEqual([]);
     expect(d.snmp).toBeNull();
+    expect(d.failed).toEqual([]);
+  });
+});
+
+describe('refclock offset metric', () => {
+  const s = (profile: string, ntp: Record<string, unknown> = {}) => ({ profile, snapshot: { profile, device: {}, ntp } });
+  it('is named by the profile; MEINBERG-OS by the refclock row of the snapshot', () => {
+    expect(refclockMetric(s('ltng'))).toEqual({ key: 'mbgLtNgNtpRefclockOffset', idx: '0' });
+    expect(refclockMetric(s('mbgos', { refclock_index: 1 }))).toEqual({ key: 'mbgOsNtpRefclkOffset', idx: '1' });
+    expect(refclockMetric(s('mbgos'))).toBeNull();
+    expect(refclockMetric(s('lt'))).toBeNull();
+    expect(refclockMetric(null)).toBeNull();
+  });
+
+  it('a MEINBERG-OS card loads its integer ns series', async () => {
+    const mb = { ...snmp, profile: 'mbgos', snapshot: { profile: 'mbgos', device: {}, ntp: { refclock_index: 1 } } };
+    const calls = stubFetch({
+      '/samples': [],
+      '/status': {},
+      '/comparison': {},
+      '/snmp': mb,
+      '/reqrate': { average_over_s: null, rates: [] },
+      '/snmp/metrics': { points: [{ t_ns: '5', int: -3000, uint: null, text: null }] },
+    });
+    const d = await loadCard(server, null);
+    expect(calls).toContain('/api/v1/servers/1/snmp/metrics?key=mbgOsNtpRefclkOffset&idx=1');
+    expect(d.refclockOffset).toEqual([{ t_ns: '5', ns: -3000 }]);
     expect(d.failed).toEqual([]);
   });
 });

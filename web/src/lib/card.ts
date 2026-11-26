@@ -82,3 +82,54 @@ export function alarmDescShown(name: string, description: string): boolean {
   const norm = (s: string) => s.trim().replace(/\.$/, '').toLowerCase();
   return description.trim() !== '' && norm(description) !== norm(name);
 }
+
+// IEEE 1588 clockAccuracy, by its MEINBERG-OS-MIB label (0x20 = 32 … 0x31 = 49).
+const PTP_ACCURACY: Record<string, string> = {
+  accurateTo25ns: 'within 25 ns',
+  accurateTo100ns: 'within 100 ns',
+  accurateTo250ns: 'within 250 ns',
+  accurateTo1us: 'within 1 µs',
+  accurateTo2Point5us: 'within 2.5 µs',
+  accurateTo10us: 'within 10 µs',
+  accurateTo25us: 'within 25 µs',
+  accurateTo100us: 'within 100 µs',
+  accurateTo250us: 'within 250 µs',
+  accurateTo1ms: 'within 1 ms',
+  accurateTo2to5ms: 'within 2.5 ms', // IEEE 1588 0x2A; the MIB label reads "2to5"
+  accurateTo10ms: 'within 10 ms',
+  accurateTo25ms: 'within 25 ms',
+  accurateTo100ms: 'within 100 ms',
+  accurateTo250ms: 'within 250 ms',
+  accurateTo1s: 'within 1 s',
+  accurateTo10s: 'within 10 s',
+  accurateToGT10s: 'more than 10 s',
+};
+
+/** A PTP clock accuracy label as text ("within 100 ns"); unknown labels verbatim. */
+export function ptpAccuracyText(label: string): string {
+  return Object.hasOwn(PTP_ACCURACY, label) ? PTP_ACCURACY[label] : label;
+}
+
+// IEEE 1588 timeSource, by its MEINBERG-OS-MIB label.
+const PTP_SOURCE: Record<string, string> = {
+  atomicClock: 'atomic clock',
+  gps: 'GNSS (GPS)',
+  terrestrialRadio: 'terrestrial radio',
+  ptp: 'PTP',
+  ntp: 'NTP',
+  handSet: 'hand set',
+  other: 'other',
+  internalOscillator: 'internal oscillator',
+};
+
+/** A PTP time source label as text; unknown labels verbatim. */
+export function ptpSourceText(label: string): string {
+  return Object.hasOwn(PTP_SOURCE, label) ? PTP_SOURCE[label] : label;
+}
+
+/** Tone of a PTP port state: master or slave is working, faulty is bad, anything else neutral. */
+export function ptpTone(portState: string | undefined): 'ok' | 'bad' | 'none' {
+  if (portState === 'master' || portState === 'slave') return 'ok';
+  if (portState === 'faulty') return 'bad';
+  return 'none';
+}

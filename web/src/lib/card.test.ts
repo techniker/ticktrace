@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Comparison, ServerInfo } from './api';
-import { alarmDescShown, familyLabel, latestDelta, sortByT, syncTone } from './card';
+import { alarmDescShown, familyLabel, latestDelta, ptpAccuracyText, ptpSourceText, ptpTone, sortByT, syncTone } from './card';
 
 const server = (over: Partial<ServerInfo> = {}): ServerInfo => ({
   id: 1,
@@ -84,5 +84,20 @@ describe('device helpers', () => {
     expect(alarmDescShown('External event 25', 'Reserved in the MIB for external events.')).toBe(true);
     expect(alarmDescShown('Alarm 85', 'Alarm 85.')).toBe(false);
     expect(alarmDescShown('Alarm 85', '')).toBe(false);
+  });
+});
+
+describe('PTP helpers', () => {
+  it('IEEE 1588 accuracy and time source as text; unknown labels verbatim', () => {
+    expect(ptpAccuracyText('accurateTo100ns')).toBe('within 100 ns');
+    expect(ptpAccuracyText('accurateTo2to5ms')).toBe('within 2.5 ms');
+    expect(ptpAccuracyText('accurateToGT10s')).toBe('more than 10 s');
+    expect(ptpAccuracyText('unknown (77)')).toBe('unknown (77)');
+    expect(ptpSourceText('gps')).toBe('GNSS (GPS)');
+    expect(ptpSourceText('internalOscillator')).toBe('internal oscillator');
+    expect(ptpSourceText('unknown (1)')).toBe('unknown (1)');
+    expect(ptpTone('slave')).toBe('ok');
+    expect(ptpTone('faulty')).toBe('bad');
+    expect(ptpTone('disabled')).toBe('none');
   });
 });

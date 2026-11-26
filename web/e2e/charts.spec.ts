@@ -123,6 +123,52 @@ test('compare page: Δ overlay of all public servers and the correlation matrix'
   await expect(page.getByTestId('matrix-note')).toContainText('last 7 days');
 });
 
+test('compare page: the cursor tooltip lists every server; a legend entry hides and shows its series', async ({ page }) => {
+  await page.goto('/compare');
+  const overlay = page.getByTestId('chart-overlay');
+  await expectChart(overlay);
+  const tip = overlay.getByTestId('chart-tooltip');
+  await expect(tip).toBeHidden();
+  const plot = (await overlay.locator('.u-over').boundingBox())!;
+  await page.mouse.move(plot.x + plot.width * 0.7, plot.y + plot.height / 2);
+  await expect(tip).toBeVisible();
+  await expect(tip.locator('.tt-time')).toHaveText(/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d UTC$/);
+  // One row per server, in legend order, each with Δ ± u (or — where it has none).
+  const rows = tip.locator('.tt-row');
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0).locator('.tt-name')).toContainText('Meinberg LANTIME');
+  await expect(rows.nth(1).locator('.tt-name')).toContainText('Second');
+  for (const v of await tip.locator('.tt-value').allInnerTexts()) expect(v).toMatch(/^(?:[+−]?\d+(?:\.\d+)? ± \d+(?:\.\d+)? [nµm]?s|—)$/);
+  await expect(tip.locator('.tt-value').filter({ hasText: '±' }).first()).toBeVisible();
+  // The box stays inside the plot area.
+  const b = (await tip.boundingBox())!;
+  expect(b.x).toBeGreaterThanOrEqual(plot.x - 1);
+  expect(b.x + b.width).toBeLessThanOrEqual(plot.x + plot.width + 1);
+  // Leaving the plot hides it.
+  await page.mouse.move(plot.x + plot.width / 2, plot.y - 40);
+  await expect(tip).toBeHidden();
+
+  // A legend entry is a toggle button with a filled swatch; a click hides the series.
+  const second = overlay.getByRole('button', { name: /^Second/ });
+  await expect(second).toHaveAttribute('aria-pressed', 'true');
+  const marker = second.locator('.u-marker');
+  const bg = await marker.evaluate((e) => getComputedStyle(e).backgroundColor);
+  expect(bg).not.toBe('rgba(0, 0, 0, 0)');
+  await second.click();
+  await expect(second).toHaveAttribute('aria-pressed', 'false');
+  await page.mouse.move(plot.x + plot.width * 0.7, plot.y + plot.height / 2);
+  await expect(rows).toHaveCount(1);
+  await expect(rows.nth(0).locator('.tt-name')).toContainText('Meinberg LANTIME');
+  // Keyboard: Enter on the focused entry shows it again.
+  await second.focus();
+  await page.keyboard.press('Enter');
+  await expect(second).toHaveAttribute('aria-pressed', 'true');
+  await page.mouse.move(plot.x + plot.width * 0.7 + 3, plot.y + plot.height / 2);
+  await expect(rows).toHaveCount(2);
+  // Neither the legend click nor the key enlarged the chart.
+  await expect(overlay.getByTestId('chart')).toHaveAttribute('aria-expanded', 'false');
+});
+
 for (const width of [1440, 400]) {
   test(`compare page at ${width} px: the legend names the servers and stays clear of the caption`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });

@@ -7,6 +7,7 @@
   import Chart from './Chart.svelte';
   import type { ChartTheme } from '../palette';
   import { axisStyle, line, nsAxis, nsScale, plainRange, timeX } from './specs';
+  import { tooltipPlugin } from './tooltip';
   import type { Table } from './transform';
 
   let {
@@ -61,6 +62,7 @@
         axes: [x.axis, y],
         series: [x.series, line(t, c, n, (_u, v) => (v === null ? '—' : f(v)))],
         cursor: { drag: { x: false, y: false } },
+        plugins: [tooltipPlugin({ surface: t.surface })],
       };
     };
   });

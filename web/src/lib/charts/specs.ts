@@ -4,7 +4,7 @@
 
 import type uPlot from 'uplot';
 import { axisIncrs, formatAxisNs, formatTimeTicks, nsAxisRange, utcString } from '../format';
-import { DASHES, withAlpha, type ChartTheme } from '../palette';
+import { overlayDash, withAlpha, type ChartTheme } from '../palette';
 
 export function axisStyle(t: ChartTheme): Partial<uPlot.Axis> {
   return {
@@ -60,7 +60,7 @@ export function plainRange(mn: number | null, mx: number | null, r: number): [nu
 
 type Value = (u: uPlot, v: number | null, si: number, idx: number | null) => string;
 
-/** A line in colour i; with `dashed`, also dash pattern i (overlays: colour is not the only cue). */
+/** A line in colour i; with `dashed` (overlays), solid for the first n series and dashed once the colours repeat (overlayDash). */
 export function line(
   t: ChartTheme,
   i: number,
@@ -74,7 +74,7 @@ export function line(
     label,
     stroke: c,
     width: 1.5,
-    dash: dashed ? DASHES[i % DASHES.length] : [],
+    dash: dashed ? overlayDash(i, t.series.length) : [],
     spanGaps: false,
     value: (u, v, si, idx) => value(u, v as number | null, si, idx ?? null),
     ...extra,

@@ -313,6 +313,24 @@ func TestLoadRefclock(t *testing.T) {
 	assert.Equal(t, []graph.MetricPoint{{TNs: loadNow.UnixNano() - 2e9, V: -1500}}, rd.Series[0].Points)
 }
 
+func TestLoadRefclockMbgOS(t *testing.T) {
+	d := newData()
+	ri := int64(1)
+	d.snaps[1] = meinberg.Snapshot{Profile: meinberg.ProfileLTNG}
+	d.snaps[4] = meinberg.Snapshot{Profile: meinberg.ProfileMbgOS, NTP: meinberg.NTP{RefclockIndex: &ri}}
+	d.metrics["1/mbgLtNgNtpRefclockOffset/0"] = []store.SNMPMetricPoint{pt(loadNow.UnixNano()-2e9, store.SNMPMetricRow{Int: i64(-1500)})}
+	// MEINBERG-OS stores the integer (MIB UNITS "ns") every poll, unscaled.
+	d.metrics["4/mbgOsNtpRefclkOffset/1"] = []store.SNMPMetricPoint{pt(loadNow.UnixNano()-1e9, store.SNMPMetricRow{Int: i64(-3000)})}
+	in := load(t, d, nil, store.Graph{Type: "refclock_offset", ServerIDs: []int64{1, 4}}, "1h")
+	assert.Equal(t, []string{
+		"metric 1 mbgLtNgNtpRefclockOffset 0 3600000000000",
+		"metric 4 mbgOsNtpRefclkOffset 1 3600000000000",
+	}, d.calls)
+	rd := in.Data.(graph.RefclockData)
+	require.Len(t, rd.Series, 2)
+	assert.Equal(t, []graph.MetricPoint{{TNs: loadNow.UnixNano() - 1e9, V: -3000}}, rd.Series[1].Points)
+}
+
 func strp(s string) *string { return &s }
 
 func TestLoadTemperature(t *testing.T) {

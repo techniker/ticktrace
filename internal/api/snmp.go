@@ -187,12 +187,14 @@ func (h *handler) reqRate(w http.ResponseWriter, r *http.Request) {
 }
 
 // publicMetrics names the MIB objects whose metric series the public API
-// serves: those the dashboard and graphs request (the refclock offset) and
+// serves: those the dashboard and graphs request (the refclock offset of
+// the LTNG and the MEINBERG-OS profile) and
 // those the public device card already shows from the snapshot (request
 // counters, temperature, satellites, pending alarms). Every other object,
 // known or not, answers 404.
 var publicMetrics = map[string]bool{
 	"mbgLtNgNtpRefclockOffset":            true,
+	"mbgOsNtpRefclkOffset":                true,
 	"mbgLtNgNtpCCTotalRequests":           true,
 	"mbgLtNgNtpCCTotalRequestsLastMinute": true,
 	"mbgLtNgNtpCCTotalRequestsLastHour":   true,

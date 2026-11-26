@@ -150,9 +150,9 @@ func TestPaletteMatchesWeb(t *testing.T) {
 
 func TestPaletteColours(t *testing.T) {
 	p := PaletteFor(ThemeLight)
-	c := p.SeriesColor(7) // wraps: 7 mod 6 = 1
+	c := p.SeriesColor(11) // wraps: 11 mod 10 = 1
 	if c != mustHex(p.Series[1]) {
-		t.Errorf("SeriesColor(7) = %v", c)
+		t.Errorf("SeriesColor(11) = %v", c)
 	}
 	if d := DashFor(5); len(d) != 2 { // 5 mod 4 = 1: [8, 4]
 		t.Errorf("DashFor(5) = %v", d)

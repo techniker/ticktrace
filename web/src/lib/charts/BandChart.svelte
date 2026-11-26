@@ -10,6 +10,7 @@
   import Chart from './Chart.svelte';
   import type { ChartTheme } from '../palette';
   import { bandFill, edge, line, nsAxis, nsScale, timeX } from './specs';
+  import { tooltipPlugin, type TipEntry } from './tooltip';
   import { bandData, medianPositive, type BandGroup } from './transform';
 
   let {
@@ -50,6 +51,9 @@
     const x = timeX(t);
     const series: uPlot.Series[] = [x.series];
     const bands: uPlot.Band[] = [];
+    const tips: TipEntry[] = [];
+    /** Line index → its band edges, so hiding a line (legend click) hides its band too. */
+    const edges = new Map<number, number[]>();
     gs.forEach((g, i) => {
       const name = single ? '' : `${g.label}: `;
       const c = 1 + 3 * i;
@@ -81,6 +85,11 @@
           }, withBands),
         );
       }
+      edges.set(c, [c + 1, c + 2]);
+      tips.push({
+        label: single ? (g.kind === 'raw' ? `${sym} ± u` : `${sym} ± u (minimum delay)`) : g.label,
+        parts: g.kind === 'raw' ? [{ series: c }] : [{ series: c }, { series: c + 2, prefix: 'min–max' }],
+      });
       // Overlaid bands are faint (their edges mark them), so where they
       // overlap the lines stay the focus.
       if (withBands) bands.push(bandFill(t, i, c + 2, c + 1, single ? 0.25 : 0.06));
@@ -92,6 +101,17 @@
       bands,
       cursor: { drag: { x: false, y: false } },
       legend: { live: true },
+      plugins: [tooltipPlugin({ entries: tips, surface: t.surface })],
+      hooks: {
+        setSeries: [
+          (u, si, o) => {
+            const es = si === null ? undefined : edges.get(si);
+            if (!es || o.show == null) return;
+            const show = o.show && withBands;
+            for (const e of es) if (u.series[e].show !== show) u.setSeries(e, { show });
+          },
+        ],
+      },
     };
   }
 

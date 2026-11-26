@@ -115,13 +115,50 @@ export interface Snapshot {
   device: { model?: string; firmware?: string; serial?: string; sys_descr?: string };
   untested?: boolean;
   refclocks?: Refclock[];
-  ntp: { state?: string; stratum?: number; refclock_name?: string; refclock_offset_ns?: number; version?: string };
+  ntp: {
+    state?: string;
+    stratum?: number;
+    refclock_name?: string;
+    refclock_offset_ns?: number;
+    version?: string;
+    /** The MEINBERG-OS refclock table row of the offset (its metric index). */
+    refclock_index?: number;
+  };
   clients?: number;
   todays_clients?: number;
   psu?: { index: number; status: string }[];
   temp_c?: number;
-  links?: { index: number; state: string }[];
+  /** name: the interface name (MEINBERG-OS, IF-MIB physical ports). */
+  links?: { index: number; name?: string; state: string }[];
   alarms?: string;
+  /** MEINBERG-OS global system reference state; accuracy and variance only with a master reference. */
+  sysref?: { master_ref?: string; accuracy_ns?: number; variance?: number; sys_sync?: string };
+  /** MEINBERG-OS PTP instances; identities only when the target shows identifiers. */
+  ptp?: PtpInstance[];
+  /** 1, 5 and 15 minute load average as the device reports it (MEINBERG-OS host agent). */
+  load_avg?: string[];
+  /** Per-processor load over the last minute, percent (MEINBERG-OS host agent). */
+  cpu_load_pct?: number[];
+}
+
+/** A PTP instance; only running and interface while it is not running. Labels are the MIB's. */
+export interface PtpInstance {
+  index: number;
+  running: string;
+  interface?: string;
+  port_state?: string;
+  clock_class?: number;
+  clock_accuracy?: string;
+  utc_offset_s?: number;
+  utc_offset_valid?: string;
+  time_traceable?: string;
+  frequency_traceable?: string;
+  time_source?: string;
+  unicast_slaves?: number;
+  clock_identity?: string;
+  port_identity?: string;
+  gm_clock_identity?: string;
+  parent_port_identity?: string;
 }
 
 export interface Snmp {
@@ -245,6 +282,22 @@ export const fetchServers = () => getJSON<ServerInfo[]>('/api/v1/servers');
 
 /** The refclock offset metric of the LTNG profile; written as exact int ns every poll. */
 export const REFCLOCK_OFFSET_KEY = 'mbgLtNgNtpRefclockOffset';
+/** The refclock offset metric of the MEINBERG-OS profile (MIB UNITS ns), indexed by its refclock table row. */
+export const MBGOS_REFCLOCK_OFFSET_KEY = 'mbgOsNtpRefclkOffset';
+
+export interface MetricRef {
+  key: string;
+  idx: string;
+}
+
+/** The metric holding the device's refclock offset (exact int ns every poll), or null when the profile has none. */
+export function refclockMetric(snmp: Pick<Snmp, 'profile' | 'snapshot'> | null): MetricRef | null {
+  if (!snmp) return null;
+  if (snmp.profile === 'ltng') return { key: REFCLOCK_OFFSET_KEY, idx: '0' };
+  const i = snmp.snapshot?.ntp?.refclock_index;
+  if (snmp.profile === 'mbgos' && typeof i === 'number') return { key: MBGOS_REFCLOCK_OFFSET_KEY, idx: String(i) };
+  return null;
+}
 
 /** The parts of a card, each loaded by its own request. */
 export type Part = 'samples' | 'status' | 'comparison' | 'snmp' | 'reqrate' | 'refclock';
@@ -309,13 +362,15 @@ export async function loadCard(s: ServerInfo, prev: CardData | null = null): Pro
     failed,
   };
   if (out.snmp) {
-    const metrics =
-      out.snmp.profile === 'ltng'
-        ? attempt(
-            getJSON<{ points: MetricPoint[] }>(`${base}/snmp/metrics?key=${REFCLOCK_OFFSET_KEY}&idx=0`),
-            'refclock offset',
-          )
-        : Promise.resolve({ ok: true as const, value: null });
+    const ref = refclockMetric(out.snmp);
+    const metrics = ref
+      ? attempt(
+          getJSON<{ points: MetricPoint[] }>(
+            `${base}/snmp/metrics?key=${encodeURIComponent(ref.key)}&idx=${encodeURIComponent(ref.idx)}`,
+          ),
+          'refclock offset',
+        )
+      : Promise.resolve({ ok: true as const, value: null });
     const [rr, m] = await Promise.all([attempt(getJSON<ReqRates>(`${base}/reqrate`), 'request rate'), metrics]);
     out.reqrate = keep('reqrate', 'reqrate', rr) as ReqRates | null;
     if (m.ok) {

@@ -255,17 +255,57 @@ func TestMbgOSSnapshotMicroSync(t *testing.T) {
 			LeapAnnounced: str("noData"),
 			Position:      &Position{Text: str("Lat.: 50 deg 0 min 0.0000 sec N, Long.: 10 deg 0 min 0.0000 sec E, Alt.: 100m")},
 		}},
-		NTP: NTP{State: "sync", Stratum: i64(1)},
+		// Refclock table row 1 (refid MRS): 1000 ns, MIB UNITS "ns".
+		NTP:    NTP{State: "sync", Stratum: i64(1), RefclockOffsetNs: i64(1000), RefclockIndex: i64(1)},
+		Sysref: &Sysref{MasterRef: str("GNSS1 (CLK1)"), AccuracyNs: i64(6), Variance: i64(13563), SysSync: "synchronized"},
+		// The undocumented power supply group: its two status texts.
+		PSU: []PSU{{Index: 1, Status: "Power OK"}, {Index: 2, Status: "Power OK"}},
+		// Physical ports only (lo and the sit0 tunnel are skipped).
+		Links: []Link{{Index: 3, Name: "lan0", State: "up"}, {Index: 4, Name: "lan1", State: "down"},
+			{Index: 6, Name: "lan2", State: "down"}, {Index: 7, Name: "lan3", State: "down"}},
+		LoadAvg:    []string{"0.18", "0.19", "0.23"},
+		CPULoadPct: []int64{11, 12},
+		// Both instances run; their links (lan2, lan3) are down, so the
+		// ports are disabled (3). Identities are the redacted fixture's.
+		PTP: []PTPInstance{{
+			Index: 1, Running: "yes", Interface: str("lan2:0"), PortState: "disabled",
+			ClockClass: i64(6), ClockAccuracy: "accurateTo100ns", // 33, IEEE 1588 0x21
+			UTCOffsetS: i64(37), UTCOffsetValid: "yes", TimeTraceable: "yes", FrequencyTraceable: "yes",
+			TimeSource:         "gps", // 32, IEEE 1588 0x20
+			UnicastSlaves:      i64(0),
+			ClockIdentity:      str("00:00:5e:ff:fe:00:53:01"),
+			PortIdentity:       str("00:00:5e:ff:fe:00:53:01/1"),
+			GMClockIdentity:    str("00:00:5e:ff:fe:00:53:01"),
+			ParentPortIdentity: str("00:00:5e:ff:fe:00:53:01/0"),
+		}, {
+			Index: 2, Running: "yes", Interface: str("lan3:0"), PortState: "disabled",
+			ClockClass: i64(9), ClockAccuracy: "accurateTo250ns",
+			UTCOffsetS: i64(0), UTCOffsetValid: "no", TimeTraceable: "no", FrequencyTraceable: "no",
+			TimeSource:         "atomicClock",
+			UnicastSlaves:      i64(0),
+			ClockIdentity:      str("00:00:5e:ff:fe:00:53:02"),
+			PortIdentity:       str("00:00:5e:ff:fe:00:53:02/1"),
+			GMClockIdentity:    str("00:00:00:ff:fe:00:00:00"),
+			ParentPortIdentity: str("00:00:5e:ff:fe:00:53:02/0"),
+		}},
 	}
 	require.Equal(t, want, snap)
+	key, idx, ok := snap.RefclockOffsetMetric()
+	require.True(t, ok)
+	require.Equal(t, "mbgOsNtpRefclkOffset", key)
+	require.Equal(t, "1", idx)
 
 	// Hidden by default: no position and no sysDescr in the public form.
 	pub, err := json.Marshal(snap.RedactPosition().RedactIdentifiers())
 	require.NoError(t, err)
 	require.NotContains(t, string(pub), "position")
 	require.NotContains(t, string(pub), "microSync")
+	require.NotContains(t, string(pub), "identity")
+	require.NotContains(t, string(pub), "00:00:5e")
+	require.Contains(t, string(pub), `"port_state":"disabled"`)
+	require.Equal(t, "00:00:5e:ff:fe:00:53:01", *snap.PTP[0].ClockIdentity, "the original is untouched")
 
-	// The sysref and PTP subtrees are collected (stored, not in the snapshot).
+	// The raw sysref and PTP values are collected and stored as polled.
 	poll, err := Collect(context.Background(), fixture(t, microSyncWalk), ProfileMbgOS, time.Now)
 	require.NoError(t, err)
 	got := map[string]Value{}
@@ -280,6 +320,90 @@ func TestMbgOSSnapshotMicroSync(t *testing.T) {
 	require.EqualValues(t, 37, *got["mbgOsPtpTimePropDsUTCOffset.1"].Uint)
 	require.Equal(t, "00:00:5e:ff:fe:00:53:01", *got["mbgOsPtpDefaultDsClockIdentity.1"].Str)
 	require.True(t, IdentifierObjects["mbgOsPtpDefaultDsClockIdentity"])
+}
+
+func TestMbgOSRefclockOffsetAndSysrefValidity(t *testing.T) {
+	// An invalid refclock row is skipped; the next valid one is used.
+	s := walkVariant(t, microSyncWalk, []string{"5597.7.2.1.2.2.1.1.2.1 "},
+		".1.3.6.1.4.1.5597.7.2.1.2.2.1.1.2.1 = INTEGER: 0",
+		".1.3.6.1.4.1.5597.7.2.1.2.2.1.1.2.2 = INTEGER: 1",
+		".1.3.6.1.4.1.5597.7.2.1.2.2.1.1.8.2 = INTEGER: -3000")
+	snap := build(t, s, ProfileMbgOS)
+	require.EqualValues(t, -3000, *snap.NTP.RefclockOffsetNs)
+	require.EqualValues(t, 2, *snap.NTP.RefclockIndex)
+
+	// No valid row: no offset and no metric.
+	s = walkVariant(t, microSyncWalk, []string{"5597.7.2.1.2.2.1.1.2.1 "},
+		".1.3.6.1.4.1.5597.7.2.1.2.2.1.1.2.1 = INTEGER: 0")
+	snap = build(t, s, ProfileMbgOS)
+	require.Nil(t, snap.NTP.RefclockOffsetNs)
+	require.Nil(t, snap.NTP.RefclockIndex)
+	_, _, ok := snap.RefclockOffsetMetric()
+	require.False(t, ok)
+
+	// No master reference ("n/a"): accuracy and variance are not valid.
+	s = walkVariant(t, microSyncWalk, []string{"5597.7.2.4.2.1.1.0", "5597.7.2.4.2.1.5.0"},
+		".1.3.6.1.4.1.5597.7.2.4.2.1.1.0 = STRING: \"n/a\"",
+		".1.3.6.1.4.1.5597.7.2.4.2.1.5.0 = INTEGER: 0")
+	require.Equal(t, &Sysref{SysSync: "notSynchronized"}, build(t, s, ProfileMbgOS).Sysref)
+
+	// LTNG names its own metric; LT names none.
+	key, idx, ok := build(t, fixture(t, m400Walk), ProfileLTNG).RefclockOffsetMetric()
+	require.True(t, ok)
+	require.Equal(t, "mbgLtNgNtpRefclockOffset/0", key+"/"+idx)
+	_, _, ok = Snapshot{Profile: ProfileLT}.RefclockOffsetMetric()
+	require.False(t, ok)
+}
+
+func TestMbgOSPowerTexts(t *testing.T) {
+	// A changed text is shown as worded; the numbers are never shown.
+	s := walkVariant(t, microSyncWalk, []string{"5597.7.2.6.1.9.0"},
+		".1.3.6.1.4.1.5597.7.2.6.1.9.0 = STRING: \"Power failure\"")
+	require.Equal(t, []PSU{{Index: 1, Status: "Power OK"}, {Index: 2, Status: "Power failure"}}, build(t, s, ProfileMbgOS).PSU)
+	// Without the group, no power supplies.
+	require.Nil(t, build(t, walkVariant(t, microSyncWalk, []string{"5597.7.2.6."}), ProfileMbgOS).PSU)
+}
+
+func TestMbgOSLinksAndLoad(t *testing.T) {
+	// ifDescr names a port without ifName; an alias and an unknown type are
+	// skipped; an unparseable load average and an out-of-range CPU load are
+	// left out.
+	s := walkVariant(t, microSyncWalk, []string{"31.1.1.1.1.3 ", "2021.10.1.3.3 ", "25.3.3.1.2.196609 "},
+		".1.3.6.1.2.1.2.2.1.2.9 = STRING: lan0:1",
+		".1.3.6.1.2.1.2.2.1.3.9 = INTEGER: 6",
+		".1.3.6.1.2.1.2.2.1.8.9 = INTEGER: 1",
+		".1.3.6.1.2.1.2.2.1.8.10 = INTEGER: 7",
+		".1.3.6.1.2.1.2.2.1.2.10 = STRING: eth9",
+		".1.3.6.1.4.1.2021.10.1.3.3 = STRING: n/a",
+		".1.3.6.1.2.1.25.3.3.1.2.196609 = INTEGER: 101")
+	snap := build(t, s, ProfileMbgOS)
+	require.Equal(t, Link{Index: 3, Name: "lan0", State: "up"}, snap.Links[0])
+	require.Len(t, snap.Links, 4)
+	require.Equal(t, []string{"0.18", "0.19"}, snap.LoadAvg)
+	require.Equal(t, []int64{11}, snap.CPULoadPct)
+
+	// Only the listed columns are walked: an address or traffic column of
+	// the same tables is never collected.
+	s = walkVariant(t, microSyncWalk, nil,
+		".1.3.6.1.2.1.2.2.1.6.3 = Hex-STRING: 00 00 5E 00 53 01",
+		".1.3.6.1.2.1.2.2.1.10.3 = Counter32: 12345",
+		".1.3.6.1.2.1.4.20.1.1.192.0.2.1 = IpAddress: 192.0.2.1")
+	poll, err := Collect(context.Background(), s, ProfileMbgOS, time.Now)
+	require.NoError(t, err)
+	for _, v := range poll.Values {
+		require.False(t, strings.HasPrefix(v.Raw.OID, "1.3.6.1.2.1.2.2.1.6."), v.Raw.OID)
+		require.False(t, strings.HasPrefix(v.Raw.OID, "1.3.6.1.2.1.2.2.1.10."), v.Raw.OID)
+		require.False(t, strings.HasPrefix(v.Raw.OID, "1.3.6.1.2.1.4."), v.Raw.OID)
+	}
+}
+
+func TestMbgOSPTPNotRunning(t *testing.T) {
+	// Not running: every other value is documented as invalid.
+	s := walkVariant(t, microSyncWalk, []string{"5597.7.2.5.2.1.1.2.1 "},
+		".1.3.6.1.4.1.5597.7.2.5.2.1.1.2.1 = INTEGER: 0")
+	p := build(t, s, ProfileMbgOS).PTP[0]
+	lan := "lan2:0"
+	require.Equal(t, PTPInstance{Index: 1, Running: "no", Interface: &lan}, p)
 }
 
 func TestSnapshotMIBSentinelsAreAbsent(t *testing.T) {
