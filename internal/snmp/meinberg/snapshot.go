@@ -56,8 +56,10 @@ type Snapshot struct {
 // available, so they are nil without one.
 type Sysref struct {
 	MasterRef *string `json:"master_ref,omitempty"`
-	// AccuracyNs is mbgOsSysrefGlbStateMasterRefAccuracy (MIB UNITS "ns").
-	AccuracyNs *int64 `json:"accuracy_ns,omitempty"`
+	// Accuracy is mbgOsSysrefGlbStateMasterRefAccuracy as reported. The MIB
+	// declares UNITS "ns", but a microSync trx reports 6 while its web
+	// interface shows an estimated quality of 100 ns, so no unit is claimed.
+	Accuracy *int64 `json:"accuracy,omitempty"`
 	// Variance is mbgOsSysrefGlbStateMasterRefVariance verbatim: the MIB
 	// gives no unit ("master reference variance depending on oscillator
 	// type").

@@ -253,7 +253,7 @@ func TestSNMPEndpointMbgOSFields(t *testing.T) {
 		raw, err := json.Marshal(meinberg.Snapshot{
 			Profile: "mbgos", AtNs: 1_000_000_000,
 			NTP:    meinberg.NTP{State: "sync", RefclockOffsetNs: i64(-3000), RefclockIndex: &ri},
-			Sysref: &meinberg.Sysref{MasterRef: str("GNSS1 (CLK1)"), AccuracyNs: &acc, SysSync: "synchronized"},
+			Sysref: &meinberg.Sysref{MasterRef: str("GNSS1 (CLK1)"), Accuracy: &acc, SysSync: "synchronized"},
 			PTP: []meinberg.PTPInstance{{Index: 1, Running: "yes", Interface: str("lan2:0"), PortState: "disabled",
 				ClockClass: &cls, ClockAccuracy: "accurateTo100ns", TimeSource: "gps",
 				ClockIdentity: str("00:00:5e:ff:fe:00:53:01"), PortIdentity: str("00:00:5e:ff:fe:00:53:01/1"),
@@ -268,7 +268,7 @@ func TestSNMPEndpointMbgOSFields(t *testing.T) {
 	for _, hide := range []bool{true, false} {
 		b := body(hide)
 		for _, want := range []string{`"refclock_offset_ns":-3000`, `"refclock_index":1`, `"master_ref":"GNSS1 (CLK1)"`,
-			`"accuracy_ns":6`, `"sys_sync":"synchronized"`, `"port_state":"disabled"`, `"clock_class":6`,
+			`"accuracy":6`, `"sys_sync":"synchronized"`, `"port_state":"disabled"`, `"clock_class":6`,
 			`"clock_accuracy":"accurateTo100ns"`, `"time_source":"gps"`, `"interface":"lan2:0"`} {
 			assert.Contains(t, b, want, "hide %v", hide)
 		}

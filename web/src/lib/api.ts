@@ -132,7 +132,7 @@ export interface Snapshot {
   links?: { index: number; name?: string; state: string }[];
   alarms?: string;
   /** MEINBERG-OS global system reference state; accuracy and variance only with a master reference. */
-  sysref?: { master_ref?: string; accuracy_ns?: number; variance?: number; sys_sync?: string };
+  sysref?: { master_ref?: string; accuracy?: number; variance?: number; sys_sync?: string };
   /** MEINBERG-OS PTP instances; identities only when the target shows identifiers. */
   ptp?: PtpInstance[];
   /** 1, 5 and 15 minute load average as the device reports it (MEINBERG-OS host agent). */

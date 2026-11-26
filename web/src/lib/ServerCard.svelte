@@ -323,9 +323,9 @@
             {#if snap.sysref?.master_ref}
               <dt>system reference</dt><dd data-testid="sysref-ref">{snap.sysref.master_ref}</dd>
             {/if}
-            {#if snap.sysref?.accuracy_ns !== undefined}
-              <dt title="mbgOsSysrefGlbStateMasterRefAccuracy">reference accuracy</dt>
-              <dd data-testid="sysref-accuracy">{formatExactNs(snap.sysref.accuracy_ns).replace(/^\+/, '')}</dd>
+            {#if snap.sysref?.accuracy !== undefined}
+              <dt title="mbgOsSysrefGlbStateMasterRefAccuracy as the device reports it; the MIB says ns, but the device's own web interface shows a different figure, so no unit is claimed">reference accuracy (raw)</dt>
+              <dd data-testid="sysref-accuracy">{snap.sysref.accuracy}</dd>
             {/if}
             {#if snap.sysref?.variance !== undefined}
               <dt title="mbgOsSysrefGlbStateMasterRefVariance: no unit given by the MIB">reference variance</dt>

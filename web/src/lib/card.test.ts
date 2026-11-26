@@ -77,6 +77,11 @@ describe('device helpers', () => {
     expect(syncTone('synchronized')).toBe('ok');
     expect(syncTone('notSynchronized')).toBe('bad');
     expect(syncTone('notAvailable')).toBe('none');
+    // MEINBERG-OS labels: NTP "sync", receiver "normalOperation".
+    expect(syncTone('sync')).toBe('ok');
+    expect(syncTone('normalOperation')).toBe('ok');
+    expect(syncTone('notSync')).toBe('bad');
+    expect(syncTone('antennaDisconnected')).toBe('bad');
     expect(syncTone(undefined)).toBe('none');
   });
 

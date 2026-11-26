@@ -139,7 +139,7 @@ const MBGOS_SNAPSHOT = {
   profile: 'mbgos',
   at_ns: '1',
   device: {},
-  refclocks: [{ index: 1, model: 'GNS183', family: 'unclassified', active_family: 'unclassified', state: 'coldBoot', sats_good: 25, sats_in_view: 33 }],
+  refclocks: [{ index: 1, model: 'GNS183', family: 'gnss', active_family: 'gnss', state: 'normalOperation', sats_good: 25, sats_in_view: 33 }],
   ntp: { state: 'sync', stratum: 1, refclock_offset_ns: -3000, refclock_index: 1 },
   psu: [
     { index: 1, status: 'Power OK' },
@@ -149,7 +149,7 @@ const MBGOS_SNAPSHOT = {
     { index: 3, name: 'lan0', state: 'up' },
     { index: 4, name: 'lan1', state: 'down' },
   ],
-  sysref: { master_ref: 'GNSS1 (CLK1)', accuracy_ns: 6, variance: 13563, sys_sync: 'synchronized' },
+  sysref: { master_ref: 'GNSS1 (CLK1)', accuracy: 6, variance: 13563, sys_sync: 'synchronized' },
   ptp: [
     {
       index: 1, running: 'yes', interface: 'lan2:0', port_state: 'disabled', clock_class: 6,
@@ -176,13 +176,18 @@ test('a microSync card shows its system reference, PTP, power, load, links and r
   await page.goto('/');
   const snmp = page.getByTestId('card-1').getByTestId('snmp');
   await expect(snmp.getByTestId('ptp-state')).toHaveText('PTP lan2:0 disabled');
+  // GNSS from the device's IsGnss flag; state 4 reads as normal operation; both chips green.
+  await expect(snmp.getByTestId('rc-state')).toContainText('GNSS');
+  await expect(snmp.getByTestId('rc-state')).toContainText('normalOperation');
+  await expect(snmp.getByTestId('rc-state')).toHaveClass(/tone-ok/);
+  await expect(snmp.getByTestId('ntp-state')).toHaveClass(/tone-ok/);
   await expect(snmp.getByTestId('load-avg')).toHaveText('0.18 0.19 0.23');
   await expect(snmp.getByTestId('refclock-offset')).toHaveText('−3 µs');
   if ((await snmp.getByTestId('device-toggle').getAttribute('aria-expanded')) !== 'true') {
     await snmp.getByTestId('device-toggle').click();
   }
   await expect(snmp.getByTestId('sysref-ref')).toHaveText('GNSS1 (CLK1)');
-  await expect(snmp.getByTestId('sysref-accuracy')).toHaveText('6 ns');
+  await expect(snmp.getByTestId('sysref-accuracy')).toHaveText('6');
   await expect(snmp.getByTestId('sysref-variance')).toHaveText('13563');
   await expect(snmp.getByTestId('sysref-sync')).toHaveText('synchronized');
   await expect(snmp.getByTestId('ptp-accuracy')).toHaveText('within 100 ns');

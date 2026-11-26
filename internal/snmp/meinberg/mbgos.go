@@ -104,7 +104,12 @@ func buildMbgOS(p Poll) Snapshot {
 				rc.Family, rc.FamilySource, rc.ActiveFamily = c.Family, c.Source, c.Family
 			}
 		}
-		rc.State = v.label(OIDMbgOsReceiverState, i)
+		// A card the family table does not know (the microSync's GNS183) is
+		// still classified when the device itself says the receiver is GNSS.
+		if g := v.i64(OIDMbgOsReceiverIsGnss, i); rc.Family == FamilyUnclassified && g != nil && *g == 1 {
+			rc.Family, rc.FamilySource, rc.ActiveFamily = FamilyGNSS, "device: mbgOsReceiverIsGnss = yes", FamilyGNSS
+		}
+		rc.State = receiverState(v, i)
 		if l := v.label(OIDMbgOsReceiverLeapAnn, i); l != "" {
 			rc.LeapAnnounced = &l
 		}
@@ -261,11 +266,23 @@ func buildSysref(v view) *Sysref {
 	sr := Sysref{SysSync: v.label(OIDMbgOsSysrefGlbStateSysSync, "0")}
 	if ref := v.strNA(OIDMbgOsSysrefGlbStateMasterRef, "0"); ref != nil && *ref != "" {
 		sr.MasterRef = ref
-		sr.AccuracyNs = v.i64(OIDMbgOsSysrefGlbStateMasterRefAccuracy, "0")
+		sr.Accuracy = v.i64(OIDMbgOsSysrefGlbStateMasterRefAccuracy, "0")
 		sr.Variance = v.i64(OIDMbgOsSysrefGlbStateMasterRefVariance, "0")
 	}
 	if sr == (Sysref{}) {
 		return nil
 	}
 	return &sr
+}
+
+// receiverState is the receiver state label. The MEINBERG-OS-MIB (2020-03-10)
+// calls 4 coldBoot, but a microSync trx reports 4 while its web interface
+// shows "Normal Operation" and the clock LOCKED (GNSS tracking 23 of 32
+// satellites, NTP and the system reference synchronized); for that value the
+// device's own reading wins. The other values keep their MIB labels.
+func receiverState(v view, i string) string {
+	if raw := v.i64(OIDMbgOsReceiverState, i); raw != nil && *raw == 4 {
+		return "normalOperation"
+	}
+	return v.label(OIDMbgOsReceiverState, i)
 }

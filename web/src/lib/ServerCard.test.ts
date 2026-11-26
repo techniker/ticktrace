@@ -191,7 +191,7 @@ describe('ServerCard', () => {
           ...snmp({
             profile: 'mbgos',
             ntp: { state: 'sync', refclock_offset_ns: -3000, refclock_index: 1 },
-            sysref: { master_ref: 'GNSS1 (CLK1)', accuracy_ns: 6, variance: 13563, sys_sync: 'synchronized' },
+            sysref: { master_ref: 'GNSS1 (CLK1)', accuracy: 6, variance: 13563, sys_sync: 'synchronized' },
             psu: [
               { index: 1, status: 'Power OK' },
               { index: 2, status: 'Power OK' },
@@ -208,7 +208,7 @@ describe('ServerCard', () => {
       }),
     );
     expect(h).toContain('data-testid="sysref-ref">GNSS1 (CLK1)<');
-    expect(h).toContain('data-testid="sysref-accuracy">6 ns<');
+    expect(h).toContain('data-testid="sysref-accuracy">6<');
     expect(h).toContain('data-testid="sysref-variance">13563<');
     expect(h).toContain('data-testid="sysref-sync">synchronized<');
     expect(h).toContain('data-testid="psu">1 Power OK, 2 Power OK<');

@@ -233,9 +233,10 @@ func TestMbgOSSnapshotSynthetic(t *testing.T) {
 }
 
 // TestMbgOSSnapshotMicroSync decodes the walk recorded from a microSync trx.
-// The receiver reports state 4, coldBoot in the MEINBERG-OS-MIB, while it
-// tracks 25 good satellites and the system is synchronised to it; the label
-// is shown as the MIB defines it.
+// The receiver reports state 4 (coldBoot in the MEINBERG-OS-MIB) while the
+// unit's web interface shows "Normal Operation", so it reads as
+// normalOperation. GNS183 is not in the family table; the device's
+// mbgOsReceiverIsGnss = yes classifies it as GNSS.
 func TestMbgOSSnapshotMicroSync(t *testing.T) {
 	snap := build(t, fixture(t, microSyncWalk), ProfileMbgOS)
 	str := func(s string) *string { return &s }
@@ -247,9 +248,10 @@ func TestMbgOSSnapshotMicroSync(t *testing.T) {
 		Refclocks: []Refclock{{
 			Index:         1,
 			Model:         "GNS183", // slot CLK1; the MRI1 and IO1 slots hold no card ("n/a")
-			Family:        FamilyUnclassified,
-			ActiveFamily:  FamilyUnclassified,
-			State:         "coldBoot",
+			Family:        FamilyGNSS,
+			FamilySource:  "device: mbgOsReceiverIsGnss = yes",
+			ActiveFamily:  FamilyGNSS,
+			State:         "normalOperation",
 			SatsGood:      i64(25),
 			SatsInView:    i64(33),
 			LeapAnnounced: str("noData"),
@@ -257,7 +259,7 @@ func TestMbgOSSnapshotMicroSync(t *testing.T) {
 		}},
 		// Refclock table row 1 (refid MRS): 1000 ns, MIB UNITS "ns".
 		NTP:    NTP{State: "sync", Stratum: i64(1), RefclockOffsetNs: i64(1000), RefclockIndex: i64(1)},
-		Sysref: &Sysref{MasterRef: str("GNSS1 (CLK1)"), AccuracyNs: i64(6), Variance: i64(13563), SysSync: "synchronized"},
+		Sysref: &Sysref{MasterRef: str("GNSS1 (CLK1)"), Accuracy: i64(6), Variance: i64(13563), SysSync: "synchronized"},
 		// The undocumented power supply group: its two status texts.
 		PSU: []PSU{{Index: 1, Status: "Power OK"}, {Index: 2, Status: "Power OK"}},
 		// Physical ports only (lo and the sit0 tunnel are skipped).

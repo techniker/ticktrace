@@ -71,9 +71,16 @@ export function latestDelta(server: ServerInfo, cmp: Comparison | null): DeltaLi
 }
 
 /** Tone of a device-reported sync state (refclock or NTP): text always goes with it. */
+// State labels that mean synchronised / in normal operation, and ones that
+// mean a fault or loss of sync, across the LANTIME (ltng) and MEINBERG-OS
+// (mbgos) profiles. Anything else (initialising, unknown) stays neutral.
+const SYNC_OK = new Set(['synchronized', 'sync', 'normalOperation']);
+const SYNC_BAD = new Set(['notSynchronized', 'notSync', 'stopped', 'antennaDisconnected', 'antennaShortCircuit']);
+
 export function syncTone(state: string | undefined): 'ok' | 'bad' | 'none' {
-  if (state === 'synchronized') return 'ok';
-  if (state === 'notSynchronized') return 'bad';
+  if (state === undefined) return 'none';
+  if (SYNC_OK.has(state)) return 'ok';
+  if (SYNC_BAD.has(state)) return 'bad';
   return 'none';
 }
 

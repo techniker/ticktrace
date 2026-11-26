@@ -2,6 +2,13 @@
 
 All notable changes to TickTrace are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.1.3
+
+### Fixed
+- Meinberg microSync: the receiver state the unit reports as 4 reads as normal operation (the published MIB's "coldBoot" does not match the unit's own web interface), and a receiver card missing from the model table is classified as GNSS when the device says it is.
+- MEINBERG-OS state chips are coloured: NTP "sync" and receiver "normal operation" show green, loss of sync and antenna faults red.
+- The microSync's reference accuracy is shown as the raw device value; the MIB's nanosecond unit contradicts the unit's web interface.
+
 ## 0.1.2
 
 ### Added
