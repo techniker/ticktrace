@@ -12,9 +12,6 @@ import (
 	"sixtopia.net/ticktrace/internal/snmp/meinberg"
 )
 
-// untestedProfile is the profile whose OIDs are not verified against a device.
-const untestedProfile = "mbgos"
-
 // hideFlags are the public-redaction switches (per target, and alarms from
 // the dashboard setting show_alarms_public), plus the target's poll interval
 // (public: it only sets the spacing of the device series).
@@ -124,7 +121,7 @@ func (h *handler) snmp(w http.ResponseWriter, r *http.Request) {
 		TNs:           strconv.FormatInt(atNs, 10),
 		AgeS:          float64(h.now().UnixNano()-atNs) / 1e9,
 		Profile:       profile,
-		Untested:      profile == untestedProfile,
+		Untested:      snap.Untested,
 		PollIntervalS: hide.pollS,
 		Snapshot:      snap,
 		AlarmList:     alarmList(profile, snap.Alarms),

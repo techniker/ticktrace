@@ -181,14 +181,21 @@ Options of `snmp set`: `--port` (161), `--profile auto|ltng|mbgos|lt` (auto), `-
 
 ### Recording a microSync fixture
 
-The MEINBERG-OS profile is flagged untested until verified on hardware. To record a fixture from a microSync, run one walk per root and append both to one file (net-snmp):
+The MEINBERG-OS profile is verified on a microSync trx (walk recorded 2026-11-26; the firmware version is not exposed over SNMP): detection, the slot card, receiver state, satellites good and in view, position, NTP state and stratum, and the sysref and PTP subtrees. The redacted walk is `internal/snmp/meinberg/testdata/microsync-trx.walk`. Notes from that unit:
+
+- The receiver state is shown with the MEINBERG-OS-MIB label. The unit reports `coldBoot` (4) while it tracks satellites and the system is synchronised to it, so read that state together with the satellite counts and the NTP state.
+- The MIB has no objects for temperature, power supplies or the NTP request counter, so a microSync has no request rate and no temperature graph. The unit also returns two receiver columns and a power supply group (`.1.3.6.1.4.1.5597.7.2.6`, "Power OK") that the official MIB (2020-03-10) does not define. The receiver columns are stored under their raw OID; the power supply group is not polled. Neither is interpreted.
+- Its GNSS card (`GNS183`) is not an `mbgLtNgRefclockType` label, so its family is unclassified.
+- SNMPv3 with this unit is not verified (it was tested with v2c only).
+
+To record a fixture from another MEINBERG-OS unit or firmware, run one walk per root and append both to one file (net-snmp):
 
 ```bash
 snmpwalk -v2c -c <community> -On -Oe -Ot <host> .1.3.6.1.2.1.1       >  microsync.walk
 snmpwalk -v2c -c <community> -On -Oe -Ot <host> .1.3.6.1.4.1.5597    >> microsync.walk
 ```
 
-Redact the result as was done for the M400 fixture before committing: drop the configuration subtrees, and replace contact, name, location, serial numbers and position.
+Redact the result as was done for the M400 and microSync fixtures before committing: drop the configuration subtrees, and replace contact, name, location, serial numbers, position and MAC-derived identities (PTP clock and port identities).
 
 ## Comparison
 

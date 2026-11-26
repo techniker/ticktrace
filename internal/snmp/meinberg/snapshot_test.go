@@ -194,9 +194,9 @@ func TestSnapshotSubstateLabelKeptWhenActiveUnclassified(t *testing.T) {
 	require.Equal(t, FamilyGPS, rc.Family)
 }
 
-func TestMbgOSSnapshotUntested(t *testing.T) {
+func TestMbgOSSnapshotSynthetic(t *testing.T) {
 	snap := build(t, fixture(t, mbgosWalk), ProfileMbgOS)
-	require.True(t, snap.Untested)
+	require.False(t, snap.Untested)
 	require.Equal(t, "Meinberg microSync synthetic fixture", *snap.Device.SysDescr)
 	require.Equal(t, "sync", snap.NTP.State)
 	require.EqualValues(t, 1, *snap.NTP.Stratum)
@@ -241,10 +241,9 @@ func TestMbgOSSnapshotMicroSync(t *testing.T) {
 	str := func(s string) *string { return &s }
 	i64 := func(i int64) *int64 { return &i }
 	want := Snapshot{
-		Profile:  ProfileMbgOS,
-		AtNs:     2000_000_000_000,
-		Device:   Device{SysDescr: str("microSync trx")},
-		Untested: true,
+		Profile: ProfileMbgOS,
+		AtNs:    2000_000_000_000,
+		Device:  Device{SysDescr: str("microSync trx")},
 		Refclocks: []Refclock{{
 			Index:         1,
 			Model:         "GNS183", // slot CLK1; the MRI1 and IO1 slots hold no card ("n/a")

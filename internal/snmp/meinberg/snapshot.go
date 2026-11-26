@@ -18,7 +18,9 @@ type Snapshot struct {
 	Profile Profile `json:"profile"`
 	AtNs    int64   `json:"at_ns,string"`
 	Device  Device  `json:"device"`
-	// Untested is true for profiles never verified against hardware (mbgos).
+	// Untested is true for profiles never verified against hardware. Every
+	// current profile is verified, so no build sets it; snapshots stored
+	// before mbgos was verified still carry it until the next poll.
 	Untested  bool       `json:"untested,omitempty"`
 	Refclocks []Refclock `json:"refclocks,omitempty"`
 	NTP       NTP        `json:"ntp"`

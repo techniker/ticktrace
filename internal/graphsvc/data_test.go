@@ -440,6 +440,10 @@ func TestLoadUntestedProfileNote(t *testing.T) {
 	// A device that contributes no series (no temperature on MEINBERG-OS) gets no note.
 	in = load(t, d, nil, store.Graph{Type: "temperature", ServerIDs: []int64{4}}, "1h")
 	assert.Empty(t, in.Def.Notes)
+	// A verified MEINBERG-OS snapshot (no Untested flag) gets no note.
+	d.snaps[4] = meinberg.Snapshot{Profile: meinberg.ProfileMbgOS, Refclocks: []meinberg.Refclock{{Index: 3, SatsGood: i64(5)}}}
+	in = load(t, d, nil, store.Graph{Type: "satellites", ServerIDs: []int64{1, 4}}, "1h")
+	assert.Empty(t, in.Def.Notes)
 }
 
 // A server's NTP address is private: nothing a graph prints (title, legend,

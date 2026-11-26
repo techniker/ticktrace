@@ -451,7 +451,7 @@ func (l *loader) device(ctx context.Context, ty graph.Type, servers []shown, w g
 			if err != nil {
 				return nil, nil, err
 			}
-			if ok && (snap.Untested || snap.Profile == meinberg.ProfileMbgOS) {
+			if ok && snap.Untested {
 				*notes = append(*notes, s.Label+": this device profile ("+string(snap.Profile)+") has not been verified against hardware.")
 			}
 		}

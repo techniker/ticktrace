@@ -19,8 +19,9 @@ var (
 	osPtp         = trimArcs(OIDMbgOsPtpMiscRunning, 4) // stored for future PTP display
 )
 
-// collectMbgOS walks the scalar groups and tables. This profile is built
-// from the MIB only; it has not been tested against hardware.
+// collectMbgOS walks the scalar groups and tables. The profile is built from
+// the MEINBERG-OS-MIB and verified against a microSync trx
+// (testdata/microsync-trx.walk).
 func collectMbgOS(ctx context.Context, s snmp.Session, now func() time.Time) (Poll, error) {
 	p := Poll{Profile: ProfileMbgOS}
 	vbs, err := s.Get(ctx, []string{oidSysDescr})
@@ -38,7 +39,7 @@ func collectMbgOS(ctx context.Context, s snmp.Session, now func() time.Time) (Po
 
 func buildMbgOS(p Poll) Snapshot {
 	v := newView(p.Values)
-	snap := Snapshot{Profile: p.Profile, AtNs: p.AtNs, Untested: true}
+	snap := Snapshot{Profile: p.Profile, AtNs: p.AtNs}
 	snap.Device.SysDescr = v.str(trimArcs(oidSysDescr, 1), "0")
 
 	cards := map[string]string{} // slot name -> card

@@ -73,8 +73,14 @@ func TestSNMPEndpointHidesPosition(t *testing.T) {
 
 func TestSNMPEndpointUntestedAndNoSnapshot(t *testing.T) {
 	fs := snmpFixture(t, true)
-	fs.snapProf = "mbgos"
+	fs.snapProf = "mbgos" // verified on a microSync
 	rec := get(t, New(fs, "host", ""), "/api/v1/servers/1/snmp")
+	assert.Contains(t, rec.Body.String(), `"untested":false`)
+	// The flag follows the snapshot (one stored before verification).
+	raw, err := json.Marshal(meinberg.Snapshot{Profile: "mbgos", Untested: true})
+	require.NoError(t, err)
+	fs.snapRaw = raw
+	rec = get(t, New(fs, "host", ""), "/api/v1/servers/1/snmp")
 	assert.Contains(t, rec.Body.String(), `"untested":true`)
 	fs.snapOK = false
 	assert.Equal(t, 404, get(t, New(fs, "host", ""), "/api/v1/servers/1/snmp").Code)
