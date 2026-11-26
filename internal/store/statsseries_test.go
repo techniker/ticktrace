@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -208,18 +209,25 @@ func planChunks(t *testing.T, s *Store, q string, args ...any) (string, int) {
 	require.NoError(t, err)
 	defer rows.Close()
 	var plan string
-	n := 0
+	// Distinct chunks: a compressed chunk appears several times in a plan
+	// (columnar scan, its compressed relation, the uncompressed rest).
+	chunks := map[string]bool{}
 	for rows.Next() {
 		var l string
 		require.NoError(t, rows.Scan(&l))
 		plan += l + "\n"
-		if strings.Contains(l, " on _hyper_") {
-			n++
+		if i := strings.Index(l, " on _hyper_"); i >= 0 {
+			if m := chunkNameRe.FindString(l[i:]); m != "" {
+				chunks[m] = true
+			}
 		}
 	}
 	require.NoError(t, rows.Err())
-	return plan, n
+	return plan, len(chunks)
 }
+
+// chunkNameRe is a TimescaleDB chunk name without suffixes (_compressed, …).
+var chunkNameRe = regexp.MustCompile(`_hyper_\d+_\d+_chunk`)
 
 func TestSeriesQueriesPruneChunks(t *testing.T) {
 	s := newTestStore(t)
