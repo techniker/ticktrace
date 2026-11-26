@@ -25,7 +25,9 @@ import (
 const (
 	m400Walk  = "../snmp/meinberg/testdata/lantime-m400-fw7.10.walk"
 	mbgosWalk = "../snmp/meinberg/testdata/mbgos-synthetic.walk"
-	community = "public-secret-community"
+	// microSyncWalk is recorded from a microSync trx (redacted).
+	microSyncWalk = "../snmp/meinberg/testdata/microsync-trx.walk"
+	community     = "public-secret-community"
 
 	oidTotalRequests = meinberg.OIDMbgLtNgNtpCCTotalRequests + ".0"
 )
@@ -222,6 +224,34 @@ func TestPollerWritesSnapshotAndMetrics(t *testing.T) {
 	ss := st.statusesFor(1)
 	require.Len(t, ss, 1)
 	require.Equal(t, statusCall{ServerID: 1, Detected: "ltng", OKNs: r.AtNs}, ss[0])
+}
+
+// The microSync returns its BITS objects as binary octet strings (with NUL
+// bytes, which PostgreSQL text rejects); they are stored as hex text.
+func TestPollerMicroSyncTextIsStorable(t *testing.T) {
+	box := newBox(t)
+	st := &fakeStore{}
+	p := newTestPoller(t, st, box, func(snmp.Target) (snmp.Session, error) {
+		return walkSession(t, microSyncWalk), nil
+	}, newClock(time.Unix(1_800_000_000, 0)).Now)
+	p.PollOnce(context.Background(), server(1, "192.0.2.10"), v2Target(box, 1))
+
+	polls := st.pollsFor(1)
+	require.Len(t, polls, 1)
+	r := polls[0]
+	require.True(t, r.OK, r.Err)
+	require.Equal(t, string(meinberg.ProfileMbgOS), r.Profile)
+	texts := map[string]string{}
+	for _, m := range r.Metrics {
+		if m.Text != nil {
+			require.True(t, utf8.ValidString(*m.Text), m.Key)
+			require.NotContains(t, *m.Text, "\x00", m.Key)
+			texts[m.Key+"."+m.Idx] = *m.Text
+		}
+	}
+	require.Equal(t, "00 7C", texts["mbgOsSysrefGlbStateMasterRefBits.0"])
+	require.Equal(t, "1C 20 00 00", texts["mbgOsSysrefSrcStateBits.5"])
+	require.Equal(t, "03 20 00 00", texts["mbgOsSysrefSrcStateBits.10"])
 }
 
 func TestPollerStateChangeDetection(t *testing.T) {

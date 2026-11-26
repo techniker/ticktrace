@@ -62,3 +62,27 @@ func TestDecodeCounter64Exact(t *testing.T) {
 	require.NotNil(t, v.Uint)
 	require.Equal(t, uint64(1<<64-1), *v.Uint)
 }
+
+func TestDecodeBinaryOctetsAsHex(t *testing.T) {
+	// A BITS object is hex even when its bytes happen to be printable.
+	bits := Decode(snmp.VarBind{OID: OIDMbgOsSysrefGlbStateMasterRefBits + ".0", Type: snmp.VBString, Str: "AB"})
+	require.Equal(t, KindOther, bits.Kind)
+	require.Equal(t, "41 42", *bits.Str)
+
+	src := snmp.VarBind{OID: OIDMbgOsSysrefSrcStateBits + ".5", Type: snmp.VBString, Str: "\x1c\x20\x00\x00"}
+	v := Decode(src)
+	require.Equal(t, "1C 20 00 00", *v.Str)
+	require.Equal(t, src, v.Raw)
+
+	// Any other octet string that is not text: a NUL byte, invalid UTF-8.
+	nul := Decode(snmp.VarBind{OID: OIDMbgOsSlotName + ".1", Type: snmp.VBString, Str: "a\x00"})
+	require.Equal(t, "61 00", *nul.Str)
+	bad := Decode(snmp.VarBind{OID: "1.3.6.1.4.1.5597.7.99.0", Type: snmp.VBString, Str: "\xff"})
+	require.Equal(t, "FF", *bad.Str)
+
+	// Text stays text, including non-ASCII UTF-8 and an empty string.
+	txt := Decode(snmp.VarBind{OID: OIDMbgOsSlotName + ".1", Type: snmp.VBString, Str: "GNSS1 (CLK1) \u00b0"})
+	require.Equal(t, "GNSS1 (CLK1) \u00b0", *txt.Str)
+	empty := Decode(snmp.VarBind{OID: OIDMbgOsSlotName + ".1", Type: snmp.VBString})
+	require.Equal(t, "", *empty.Str)
+}
