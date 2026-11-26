@@ -2,6 +2,15 @@
 
 All notable changes to TickTrace are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.1.1
+
+### Fixed
+- Meinberg microSync (MEINBERG-OS): device data is stored again. Status-bit fields that the unit returns as binary are kept as hex text; before, every poll of a microSync failed to save its snapshot.
+- A database test that failed once its fixed test data became old enough to be compressed.
+
+### Changed
+- The MEINBERG-OS profile is verified on a microSync trx and no longer marked untested (SNMPv3 with the microSync remains unverified).
+
 ## 0.1.0 — first release
 
 ### Measurement
