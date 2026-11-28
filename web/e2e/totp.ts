@@ -70,10 +70,12 @@ export class Authenticator {
       const now = stepAt(Date.now());
       const step = Math.max(now - 1, this.last + 1);
       if (step <= now) {
-        // Not in the last second of the step: the code must still be
-        // acceptable when the request arrives.
+        // Not in the last seconds of the step: the code must still be
+        // acceptable when the request arrives. That holds for a code of the
+        // step before as well: the server takes it only until the current
+        // step ends, so it gets the same margin.
         const leftMs = (now + 1) * PERIOD_S * 1000 - Date.now();
-        if (step < now || leftMs > 1500) {
+        if (leftMs > 3000) {
           this.last = step;
           return hotp(this.key, step);
         }
