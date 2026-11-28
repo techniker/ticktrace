@@ -31,6 +31,24 @@ async function mockAdmin(page: Page, m: Mock) {
         ...(m.totp ? { recovery_codes_left: 10 } : {}),
       });
     }
+    // The overview's panels: a signed-in session gets empty data, not a 401
+    // (a 401 ends the session and shows the login view).
+    if (m.stage === 'full' && method === 'GET') {
+      if (path === 'servers') return json({ servers: [] });
+      if (path === 'audit') return json({ entries: [] });
+      if (path === 'health') {
+        return json({
+          host_clock: { available: false, at: '', synced: false, status: 0, maxerror_us: 0, esterror_us: 0, offset_ns: 0, freq_ppb: 0, tai: 0 },
+          timestamping: { tx: 'user', rx: 'user' },
+          network_mode: 'isolated',
+          interface: 'eth0',
+          hardware_timestamping: { interface: 'eth0', status: 'unavailable', detail: '', note: '' },
+          snmp_errors: null,
+          kod_events: null,
+          backed_off: null,
+        });
+      }
+    }
     if (method === 'POST' && path === 'totp/enrol/start') return json({ secret: FAKE_SECRET, otpauth_uri: FAKE_URI });
     if (method === 'POST' && path === 'change-password') return json({ csrf: 'mock-token-3' });
     if (method === 'POST' && path === 'totp/enrol/confirm') return json({ csrf: 'mock-token-2', recovery_codes: FAKE_CODES });
@@ -158,6 +176,10 @@ test('leaving the recovery codes asks first; the codes are gone after leaving', 
   await expect(page.getByRole('button', { name: 'Stay' })).toBeFocused();
   await page.getByRole('button', { name: 'Leave without the codes' }).click();
   await expect(page).toHaveURL(/\/admin$/);
+  // The overview has loaded its panels and the session is still on.
+  await expect(page.getByTestId('admin-overview')).toBeVisible();
+  await expect(page.locator('section[aria-labelledby="ov-health"]')).toContainText('not readable');
+  await expect(page.getByTestId('admin-login')).toHaveCount(0);
   expect(await page.content()).not.toContain('FAKE-TEST-ONLY');
   // No question any more once the codes are gone.
   await page.reload();
