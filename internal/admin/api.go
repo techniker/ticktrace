@@ -26,6 +26,10 @@ import (
 //	GET    /api/admin/servers/{id}/snmp          {snmp: block | null}
 //	PUT    /api/admin/servers/{id}/snmp          SNMP block               -> server
 //	DELETE /api/admin/servers/{id}/snmp                                   -> server
+//	GET    /api/admin/servers/{id}/api           {api: block | null}
+//	PUT    /api/admin/servers/{id}/api           device API block         -> {api: block}
+//	DELETE /api/admin/servers/{id}/api                                    -> {api: null}
+//	POST   /api/admin/servers/{id}/api/test      (no body)                -> device API test result
 //	POST   /api/admin/servers/{id}/test          (no body)                -> test result
 //	POST   /api/admin/servers/{id}/rate-reset    (no body)                -> server
 //	GET    /api/admin/comparison                 {mode}
@@ -103,6 +107,9 @@ const (
 	actServerDelete    = "server.delete"
 	actSNMPSet         = "server.snmp.set"
 	actSNMPRemove      = "server.snmp.remove"
+	actAPISet          = "server.api.set"
+	actAPIRemove       = "server.api.remove"
+	actAPITest         = "server.api.test"
 	actServerTest      = "server.test"
 	actRateReset       = "server.rate_reset"
 	actComparisonSet   = "comparison.set"
@@ -152,6 +159,7 @@ const (
 type services struct {
 	servers   *adminsvc.Servers
 	tester    *adminsvc.Tester
+	deviceAPI *adminsvc.DeviceAPI
 	settings  *adminsvc.Settings
 	content   *adminsvc.Content
 	retention *adminsvc.Retention
@@ -165,11 +173,14 @@ func newServices(d Deps, h *Handler) services {
 	st := d.Store
 	tester := adminsvc.NewTester(st, d.Prober, d.Poller, d.Box)
 	tester.SetClock(d.Now)
+	deviceAPI := adminsvc.NewDeviceAPI(st, d.Box, d.APIPoller)
+	deviceAPI.SetClock(d.Now)
 	retention := adminsvc.NewRetention(st)
 	retention.CountTimeout = d.RetentionTimeout
 	return services{
 		servers:   adminsvc.NewServers(st, d.Box),
 		tester:    tester,
+		deviceAPI: deviceAPI,
 		settings:  adminsvc.NewSettings(st),
 		content:   adminsvc.NewContent(st),
 		retention: retention,
@@ -195,6 +206,10 @@ func (h *Handler) routes(mux *routeMux) {
 	handle("GET /api/admin/servers/{id}/snmp", h.snmpGet)
 	handle("PUT /api/admin/servers/{id}/snmp", h.snmpPut)
 	handle("DELETE /api/admin/servers/{id}/snmp", h.snmpDelete)
+	handle("GET /api/admin/servers/{id}/api", h.apiGet)
+	handle("PUT /api/admin/servers/{id}/api", h.apiPut)
+	handle("DELETE /api/admin/servers/{id}/api", h.apiDelete)
+	handle("POST /api/admin/servers/{id}/api/test", h.apiTest)
 	handle("POST /api/admin/servers/{id}/test", h.serverTest)
 	handle("POST /api/admin/servers/{id}/rate-reset", h.rateReset)
 

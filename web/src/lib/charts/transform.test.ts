@@ -34,6 +34,15 @@ function agg(t: number, mn: number, mx: number, mind: number, minDelay = 1000): 
 }
 
 describe('raw offset', () => {
+  it('at 8 s the burst spread (4–12 s between samples) is not a gap; a missing probe is', () => {
+    // Spacings as recorded from a microSync at an 8 s interval.
+    const ts = [0, 8, 20, 24, 36, 42, 52, 60, 66, 78, 86];
+    const t = rawOffsetTable(ts.map((x) => sample(x, 1, 1)), 8);
+    expect(t.gaps).toBe(0);
+    const withMiss = rawOffsetTable([...ts, 86 + 25].map((x) => sample(x, 1, 1)), 8);
+    expect(withMiss.gaps).toBe(1);
+  });
+
   it('a gap is a null row in θ and in both edges of its band', () => {
     const rows = [sample(0, 10, 5), sample(64, 11, 5), sample(128, 12, 5), sample(768, 13, 5), sample(832, 14, 5)];
     const t = rawOffsetTable(rows, 64);

@@ -215,8 +215,19 @@ type MetricSeries struct {
 // RefclockData is the input of TypeRefclockOffset; values are ns.
 type RefclockData struct{ Series []MetricSeries }
 
+// Sources of the device series of a temperature or satellites graph: ""
+// for SNMP only, SourceAPI when every series came from the device's REST
+// API, SourceMixed for both.
+const (
+	SourceAPI   = "api"
+	SourceMixed = "mixed"
+)
+
 // TemperatureData is the input of TypeTemperature; values are °C.
-type TemperatureData struct{ Series []MetricSeries }
+type TemperatureData struct {
+	Series []MetricSeries
+	Source string
+}
 
 // SatSeries is the satellite counts of one receiver.
 type SatSeries struct {
@@ -226,7 +237,10 @@ type SatSeries struct {
 }
 
 // SatellitesData is the input of TypeSatellites.
-type SatellitesData struct{ Series []SatSeries }
+type SatellitesData struct {
+	Series []SatSeries
+	Source string
+}
 
 // StabilityPoint is one averaging time; Lo and Hi are the CI bounds when
 // HasCI (never for MTIE).

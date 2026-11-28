@@ -9,7 +9,7 @@
   import NotFound from './routes/NotFound.svelte';
   import { loadConfig, type AppConfig } from './lib/config';
   import { DEFAULT_DASHBOARD, loadDashboard } from './lib/dashboard';
-  import ThemeToggle from './lib/ThemeToggle.svelte';
+  import TopBar from './lib/ui/TopBar.svelte';
 
   let appConfig = $state<AppConfig | null>(null);
   // The site title names the brand and the document (every route, the
@@ -47,24 +47,32 @@
     {:catch}
       <div class="admin-wait">
         <p role="alert">The admin area could not be loaded.</p>
-        <button type="button" onclick={() => location.reload()}>Reload</button>
+        <button class="btn" data-kind="plain" type="button" onclick={() => location.reload()}>Reload</button>
       </div>
     {/await}
   {/if}
 {:else}
   <div class="shell">
-    <header class="bar">
-      <a class="brand" href="/" data-testid="brand">{siteTitle}</a>
-      <nav aria-label="Main">
-        <a href="/" aria-current={route.name === 'dashboard' ? 'page' : undefined}>Dashboard</a>
-        <a href="/compare" aria-current={route.name === 'compare' ? 'page' : undefined}>Compare</a>
-        <a href="/graphs" aria-current={route.name === 'graphs' ? 'page' : undefined}>Graphs</a>
-      </nav>
-      <div class="tools"><ThemeToggle /></div>
-    </header>
+    <TopBar
+      brandTestid="brand"
+      navLabel="Main"
+      links={[
+        { href: '/', label: 'Dashboard', current: route.name === 'dashboard' },
+        { href: '/compare', label: 'Compare', current: route.name === 'compare' },
+        { href: '/graphs', label: 'Graphs', current: route.name === 'graphs' },
+      ]}
+    >
+      {#snippet brand()}{siteTitle}{/snippet}
+    </TopBar>
     {#if appConfig?.monitor === 'disabled'}
-      <p class="monitor-banner" role="status" data-testid="monitor-banner">
-        Monitoring is disabled on this instance: it shows stored data only, nothing is being measured.
+      <p
+        class="note monitor-banner"
+        data-kind="warn"
+        role="status"
+        data-testid="monitor-banner"
+        title="Monitoring is disabled on this instance: it shows stored data only, nothing is being measured."
+      >
+        Monitoring is disabled on this instance: stored data only.
       </p>
     {/if}
     <main>
@@ -85,51 +93,20 @@
 
 <style>
   .shell {
-    max-width: 72rem;
+    max-width: var(--content-max);
     margin: 0 auto;
-    padding: 0 1rem 2rem;
-  }
-  .bar {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 0.5rem 2rem;
-    padding: 1rem 0;
-    border-bottom: 1px solid var(--rule);
-  }
-  .brand {
-    color: var(--text);
-    font-weight: 700;
-    text-decoration: none;
-  }
-  nav {
-    display: flex;
-    gap: 1.25rem;
-  }
-  .tools {
-    margin-left: auto;
-  }
-  nav a {
-    color: var(--text-muted);
-    text-decoration: none;
-  }
-  nav a[aria-current='page'] {
-    color: var(--text);
-    border-bottom: 1px solid var(--accent);
+    padding: 0 var(--gutter) var(--sp-7);
   }
   main {
-    padding-top: 1.5rem;
+    padding-top: var(--sp-5);
   }
   .admin-wait {
-    max-width: 72rem;
+    max-width: var(--content-max);
     margin: 0 auto;
-    padding: 1.5rem 1rem;
+    padding: var(--sp-5) var(--gutter);
     color: var(--text-muted);
   }
   .monitor-banner {
-    margin: 1rem 0 0;
-    padding: 0.5rem 0.75rem;
-    border: 1px solid var(--warn);
-    color: var(--warn);
+    margin: var(--sp-3) 0 0;
   }
 </style>

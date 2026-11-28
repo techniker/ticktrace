@@ -28,7 +28,10 @@
   const kind = $derived(series.kind);
   const make = $derived.by(() => {
     const k = kind;
-    return (t: ChartTheme) => cardSpec(k, t, () => untrack(() => resolution));
+    const unit = series.unit;
+    const labels = series.labels ?? [];
+    const threshold = series.threshold;
+    return (t: ChartTheme) => cardSpec(k, t, () => untrack(() => resolution), unit, labels, threshold);
   });
 </script>
 
@@ -40,6 +43,7 @@
   data-gaps={series.gaps}
   data-missing={series.missing}
   data-points={series.points}
+  data-threshold={series.threshold}
 >
   <Chart
     {make}

@@ -80,7 +80,7 @@ Two subcommands are for operating the container:
 | Variable | Required | Default | Meaning |
 |---|---|---|---|
 | `TICKTRACE_DB_URL` | yes | none | PostgreSQL/TimescaleDB connection URL |
-| `TICKTRACE_SECRET_KEY` | yes | none | 32-byte key (44-char base64 or 64-char hex) that encrypts stored SNMP credentials. Generate with `openssl rand -base64 32` |
+| `TICKTRACE_SECRET_KEY` | yes | none | 32-byte key (44-char base64 or 64-char hex) that encrypts stored SNMP credentials and device API passwords. Generate with `openssl rand -base64 32` |
 | `TICKTRACE_LISTEN` | no | `0.0.0.0:8080` | HTTP listen address |
 | `TICKTRACE_ALLOW_BRIDGE` | no | unset | Set to `1` to start on a bridged network anyway, with reduced accuracy |
 | `TICKTRACE_ALLOWED_ORIGINS` | no | unset | Comma-separated host patterns (e.g. `clock.example.org,*.example.net`) whose pages may open the time WebSocket in addition to the page's own origin |
@@ -96,9 +96,9 @@ Two subcommands are for operating the container:
 | `TICKTRACE_ALLOW_WEAK_BOOTSTRAP` | no | unset | Development switch: `1` accepts a first-admin password that fails the password policy (the first login still forces a compliant one). Logged as a warning at every start. **Never set it in production** |
 | `TICKTRACE_DB_MAX_CONNS` | no | `16` | Database connection pool size (2–1000) |
 | `TICKTRACE_MAX_PROBES_PER_SECOND` | no | `50` | Global cap on NTP requests per second across all servers (1–10000), so that a misconfigured interval cannot flood the network. Requests over the cap wait; a slot that can no longer be met is skipped and logged ("late slots skipped"). See [Measurement intervals](#measurement-intervals) |
-| `TICKTRACE_NO_MONITOR` | no | unset | Set to `1` to serve the API and dashboard from stored data only, without NTP probing, SNMP polling, comparison or status evaluation (used by the end-to-end tests) |
+| `TICKTRACE_NO_MONITOR` | no | unset | Set to `1` to serve the API and dashboard from stored data only, without NTP probing, SNMP or device API polling, comparison or status evaluation (used by the end-to-end tests) |
 
-Keep `TICKTRACE_SECRET_KEY` safe and back it up. It encrypts the stored SNMP credentials and the two-factor (TOTP) seeds of the admin accounts. If the key is lost or changed, the SNMP credentials become unrecoverable and must be entered again, and the seeds become unreadable: signing in with a code from the authenticator app then fails for every account that uses two-factor authentication, and only its recovery codes still work (see [Two-factor authentication](#two-factor-authentication)).
+Keep `TICKTRACE_SECRET_KEY` safe and back it up. It encrypts the stored SNMP credentials, the device API passwords and the two-factor (TOTP) seeds of the admin accounts. If the key is lost or changed, the SNMP credentials and device API passwords become unrecoverable and must be entered again, and the seeds become unreadable: signing in with a code from the authenticator app then fails for every account that uses two-factor authentication, and only its recovery codes still work (see [Two-factor authentication](#two-factor-authentication)).
 
 ### Dashboard settings
 
@@ -204,6 +204,59 @@ done
 ```
 
 Redact the result as was done for the M400 and microSync fixtures before committing: drop the configuration subtrees, and replace contact, name, location, serial numbers, position and MAC-derived identities (PTP clock and port identities).
+
+## Device API (meinbergOS)
+
+Meinberg devices with meinbergOS 2026.07 or newer (for example a microSync) also have a REST API with versioned addresses under `/api/v5/`. TickTrace can read it as a second, optional data source per server, next to SNMP or instead of it. It adds what SNMP does not have: the antenna (status, board temperature, supply voltage and current, delays, gains, frequencies, software revision), the satellites used and in view per constellation with the numbers of those used, the position of every tracked satellite with its C/N0 (skyplot), the receiver's operation mode, the clock state with its details and the estimated time quality, the oscillator, the power supplies, and CPU and RAM use.
+
+Set it up in the admin area (server page, "Device API (meinbergOS)") or with the CLI:
+
+```bash
+t() { docker compose exec -T ticktrace /ticktrace "$@"; }
+printf '%s\n' "$API_PASSWORD" | t api set 3 --user ticktrace-reader   # base URL https://<server host>
+t api test 3                    # reads once, shows the certificate fingerprint and the decoded data
+t api set 3 --user ticktrace-reader --keep-password --pin <SHA-256 fingerprint from api test>
+t api show 3                    # settings and the status of the last poll (never the password)
+t api disable 3 | enable 3 | remove 3
+```
+
+Options of `api set`: `--url https://host[:port]` (default `https://<server host>`; `http://` only when given explicitly), `--user` (required), `--interval` seconds, 10-600 (60), `--pin <fingerprint>` (`none` removes the pin), `--private receiver,antenna,system,skyplot,signal-env` (groups kept out of the public API), `--keep-password` (keep the stored password instead of reading one from stdin; same base URL only), `--disabled`. The password is read from stdin only, never from a flag, and is stored encrypted (AES-256-GCM) with `TICKTRACE_SECRET_KEY`, bound to the server. Changes are written to the audit log (`server.api.set`, `server.api.remove`; `server.api.test` in the admin area) with the password as a marker only.
+
+**What is read.** Every poll sends exactly four requests with HTTP Basic authentication: `GET /api/v5/state/modules` (the receiver and system of each module, for example `clk1`), `GET /api/v5/state/references` (the global clock state and the estimated quality), `GET /api/v5/state/system` (power supplies, CPU, RAM, hardware) and `POST /api/v5/commands/modules/<module>/receiver/satellitePositions` with the body `{}`. That last one is the read-only satellite position query the device's own web interface polls every 60 s; it changes nothing on the device. Every 15 minutes (and when polling starts) TickTrace also reads the unit's own sky history with the two read-only queries its web interface uses for it, `POST …/receiver/satelliteHistoryFiles` (body `{}`) and `POST …/receiver/satelliteHistory` (body `{"id":"<file>"}`, 60 s timeout, at most 16 MB); see [Signal environment](#signal-environment). These three are the only POSTs TickTrace sends. The configuration, the user list, the feature list and the API root are never requested. Requests follow no redirect, use no proxy, time out after 10 s (30 s for a whole poll) and refuse responses over 2 MB. Of the responses only the fields listed above are kept; network interfaces, addresses, host names and NTP peers are not read into the snapshot at all.
+
+**TLS.** The certificate is verified against the system roots and the host name. A device with a self-signed certificate (as a microSync has out of the box) fails that check: "Test now" (or `api test`) then shows the SHA-256 fingerprint of the certificate it presented. After comparing it with the one the device shows, pin it ("Trust this certificate" in the admin area, `--pin` on the CLI): from then on exactly that certificate is accepted and every other one refused. There is no switch that turns verification off. A pin belongs to its base URL; changing the base URL removes the pin and asks for the password again.
+
+**The account.** Create an account on the device for TickTrace that can read state and nothing else (no configuration rights, no user management, no firmware), and use it only for the API. The satellite position query is a command in the API's terms: if the account may not run it, the poll still succeeds and the skyplot stays empty (the admin page says so).
+
+**Status.** API errors never change a server's NTP status. The admin page shows the state of the last poll: "API: last OK", "unauthorized" (HTTP 401/403), "unreachable", "certificate not trusted" or "error", with the time and text of the last error.
+
+**Public data.** Each data group can be public or private per server: receiver and satellites, antenna, system (CPU, RAM, power supplies), the skyplot and the signal environment; all five are public by default. A private group is left out of the public API, not only hidden on the page. The position follows the server's SNMP position flag and the serial numbers and firmware its identifier flag; without an SNMP block both stay hidden. The skyplot shows where the satellites are seen at a known time, which tells roughly where the antenna is: make it private if the position must stay private. The card shows the receiver, antenna, satellites, power and CPU/RAM as chips and in the device details, with charts of the antenna temperature and the satellites used per constellation; the server page has a receiver section with the used satellite numbers per constellation, the skyplot (north up, rings at 0°, 30° and 60° elevation, dots coloured by C/N0 from red at 25 dB-Hz to green at 50 dB-Hz and above, hollow grey when not locked), the C/N0 bars per constellation and the C/N0 of the last hour. Data older than three poll intervals is not shown.
+
+**Endpoints:** `GET /api/v1/servers/{id}/device-api` (the latest snapshot with its time, age, poll interval and `stale`) and `GET /api/v1/servers/{id}/device-api/metrics?key=&idx=` (`series` per index; without `idx`, every index of the key). The metrics endpoint serves only `antenna_temp_c` (antenna group), `sats_used` (receiver group, `idx` the constellation in lower case or `total`), `cn0_mean` (skyplot group, mean C/N0 of the locked satellites per constellation) and `gnss_interference_db` (signal environment group, `idx` `l1`, `g1` or `b1`); every other key, and a key of a private group, answers 404. Servers without a device API source answer 404. The `temperature` and `satellites` graph types use the antenna temperature and the satellites used and in view from the device API for a server whose SNMP has none (a microSync has no SNMP temperature), and say so in the footer.
+
+Notes from a microSync (meinbergOS 2026.07): the antenna board temperature equals `tempVal` × 10^−`tempExp` (`tempVal` 150, `tempExp` 2: 1.5 °C) and is also reported directly as `boardTemperature`, which TickTrace uses; supply voltage and current are shown in V and mA as the device's web interface shows them; the estimated time quality is a text such as `100 ns` and is stored parsed as a series. The receiver firmware shown (`versionLegacy`) is the receiver card's; the meinbergOS version itself is in `state/firmware`, which TickTrace does not read.
+
+## Signal environment
+
+For a server with a device API source TickTrace analyses the C/N0 of every tracked satellite for signs of RF interference, multipath or obstructions and spoofing. Every result is a deviation from **this site's own normal**, worded as what deviated and by how much ("C/N0 fell 8 dB on all signals for 3 observations", "Wideband interference suspected"), never as a verdict.
+
+**Data.** Every poll's satellites (constellation, number, azimuth, elevation, C/N0, locked, and the raw pseudorange residual) are stored per satellite (`gnss_obs`, retention 90 days like the device API series, compressed after 7 days). The unit also keeps its own sky history (SKY1 files, one record about every 61 s); TickTrace reads the files not read completely yet, and always the one being written, every 15 minutes, so gaps between polls (and while TickTrace was down) are filled. The history only fills gaps: a record within 30 s of a poll is not stored, and a poll removes history rows within 30 s of it that were read first, so a minute is counted once. Satellites below the horizon and the unit's placeholder entries (elevation −91) are dropped. "Test now" in the admin area also says whether the sky history can be read; a unit without it is analysed from the polls only.
+
+**Baseline.** The site's normal C/N0 is the median per constellation and sky cell (5° of elevation × 10° of azimuth) over a trailing window, 14 days by default (`ticktrace setting set gnss_baseline_days 3..30`, audited as `signal_env.set`). A cell needs 20 observations, else the median of its elevation bin stands in. It is recomputed hourly. Nothing is judged before 3 days of data exist; the server page says how far the learning has come ("needs 3 days of data; 1.2 days so far").
+
+**Interference index.** Per observation and frequency group (L1: GPS, Galileo, SBAS, QZSS at 1575.42 MHz; G1: GLONASS around 1602 MHz; B1: BeiDou at 1561.098 MHz) the median of C/N0 minus baseline over the group's locked satellites at 15° elevation or more; at least 4 satellites, else no value. Stored as the device metric `gnss_interference_db` (`idx` `l1`, `g1`, `b1`).
+
+**Events.** A group at or below **−6 dB for 3 consecutive observations** opens an event; it closes when every affected group has had **3 consecutive observations above −3 dB**. An event whose next observation is more than 15 minutes away is closed at its last one. Every group with data affected: "wideband interference suspected"; only some: "narrowband interference suspected (G1)"; only one group observed at all: "interference suspected (L1; no other band observed)". Each event records its start and end, the worst deviation, the groups, and whether locks or satellites used dropped at the same time (by at least 2 and 20 % against the 10 observations before). The dashboard card shows a warning chip while one is open ("C/N0 −8 dB · all signals").
+
+**Sky map.** Per sky cell over the window (1, 7 or 14 days): the clear-sky reference is the 90th percentile C/N0 of the constellation's locked satellites in the same elevation bin across all azimuths, the deficit is reference minus the cell's median; with the observation count, the share locked and the RMS of the raw residuals (poll rows). A cell is **obstruction-like** with a deficit of 8 dB or more and fewer than 80 % locked, or under 50 % locked at all; **multipath-like** with a deficit of 3 dB or more and a residual RMS above twice the site's median cell RMS (site-relative, because the residual's unit is not documented). For GPS the **sidereal repeatability** is the median over satellites of the correlation of each satellite's C/N0 residual with its own residual one sidereal day (86 164 s) earlier: high means the pattern follows the geometry (fixed reflectors), low that it is random.
+
+**Spoofing hints.** Each says "indication" or "no indication" with its numbers: the C/N0 spread of the qualifying satellites collapsing (interquartile range below 2 dB with 6 or more satellites, median over the last 5 polls); C/N0 no longer rising with elevation (rank correlation at or below 0.1 while the baseline's is 0.3 or more); the receiver position more than 50 m from its median over the window (only the distance is shown, never a coordinate); a step in Δ against the reference or ensemble (median of the last 15 minutes against the day before) beyond 3 times its uncertainty. None of them, alone or together, shows that the receiver was spoofed.
+
+**Limits.** The receiver reports C/N0 in whole dB-Hz, once per poll (and about once a minute in the sky history), so a short burst between observations goes unseen. C/N0 reacts only to interference above the thermal noise floor; a weak jammer or a careful spoofer may change nothing here. The pseudorange residual's unit is not documented (u-blox receivers report 0.1 m) and is shown as raw. Obstructions and multipath also lower the baseline's cells, which is why the index compares with the cell's own normal. When the first baseline is ready, the observations since the start of its window are indexed afterwards, so past events can appear at that point. The indicators are no proof of anything; they point at times and directions worth a closer look.
+
+**Public data.** The analysis is its own data group, "signal environment" (public by default; private in the admin area or with `--private signal-env`). While private, the endpoint and the metric key answer exactly like a server without a device API source, and the card shows no chip. The report carries no serial number, firmware or coordinate, but the sky map shows where the sky around the antenna is obstructed.
+
+**Endpoint:** `GET /api/v1/servers/{id}/gnss-env?window=1d|7d|14d` (default `1d`): `learning`, `current` (index per group of the latest poll), `active_event`, `events` (newest first), `hints`, `sky` (`cells`, `worst_cells`, `worst_sats`, `coverage` with the share from polls and from the sky history and the gaps, `repeatability`), `timeline` (the index per group, the lowest value per 1, 10 or 20 minutes) and the `thresholds`.
 
 ## Comparison
 
@@ -429,8 +482,8 @@ Every image says what it shows in a footer: the site, the time range, the render
 | `comparison` | Δ = θ of each server minus θ of the reference server (or of the ensemble median, by the comparison mode) | The base of the comparison by name (a reference that is not public is not named); that a monitor clock error common to both cancels and path asymmetry does not; a change of reference inside the range |
 | `req_rate` | NTP requests per second served by the device, averaged over each SNMP poll interval | That the value is the device's own count |
 | `refclock_offset` | The offset of the device's reference clock | That the device reports it over SNMP and this monitor does not measure it |
-| `temperature` | The device temperature in °C | That it is reported over SNMP |
-| `satellites` | Satellites good and in view, per receiver | Which line is which |
+| `temperature` | The device temperature in °C; for a server without one over SNMP, the antenna board temperature from the device API | That it is reported over SNMP, or by the device API |
+| `satellites` | Satellites good and in view, per receiver (from the device API, used and in view over all constellations, when SNMP has none) | Which line is which, and the source |
 | `stability` | The time deviation TDEV of the offset of one server over averaging time τ, on log-log axes with confidence intervals | The number of values N, the basic interval τ0, the gaps, the confidence level; values that cannot be drawn on a log axis are left out and counted; an inferred interval, sparse history or a range too long for raw values is noted |
 
 A graph for which there is no data in the range says "No data in this range". For an SNMP type, a device profile that has not been verified against hardware is named as such in the footer.
@@ -493,7 +546,7 @@ A locked account stays locked until someone lifts it; waiting does not help.
 
 ### What the admin area manages
 
-- **Servers:** add, edit, enable, disable and remove NTP servers (host, port, label, visibility, reference flag, interval, operator limits); the SNMP target of each (credentials are write-only: they are stored encrypted and never shown again); and **Test now**, which runs one NTP burst and one SNMP poll and shows the raw result without storing it. A test is allowed for a server once every 10 s, one at a time. Changing a server's host or port **clears its stored SNMP credentials** and disables its SNMP polling until they are entered again, so credentials entered for one address are never sent to another; the page says so.
+- **Servers:** add, edit, enable, disable and remove NTP servers (host, port, label, visibility, reference flag, interval, operator limits); the SNMP target of each (credentials are write-only: they are stored encrypted and never shown again); the device API source of each (see [Device API (meinbergOS)](#device-api-meinbergos), with its own test and certificate pinning); and **Test now**, which runs one NTP burst and one SNMP poll and shows the raw result without storing it. A test is allowed for a server once every 10 s, one at a time. Changing a server's host or port **clears its stored SNMP credentials** and disables its SNMP polling until they are entered again, so credentials entered for one address are never sent to another; the page says so.
 - **Graphs:** the definitions of the embeddable images: add, edit, publish or hide, rename and delete, with a preview and the embed snippet (see Embeddable graphs).
 - **Comparison mode, dashboard settings, links and text:** the same settings as the `setting`, `link` and `text` commands.
 - **Retention:** the same series and floors as `ticktrace retention`, with a preview before a shortening is applied. The audit log keeps at least 90 days.
@@ -502,16 +555,16 @@ A locked account stays locked until someone lifts it; waiting does not help.
 
 ### Audit log
 
-Every sign-in step, logout, password and two-factor change, lockout, rejected cross-site request, first rate-limit hit of a client, bootstrap, `ticktrace admin` command and every change made in the admin area is recorded, and so is every change made with the `server`, `snmp`, `setting`, `retention`, `link`, `text` and `graph` commands (actor `cli`, with the admin area's action names such as `server.create` or `dashboard.set`; their read-only subcommands `list`, `get`, `show` and `test` are not recorded): time, actor, client address, user agent, action, object, result and reason, with a before/after diff for changes. A change gets a "requested" entry before it runs and an entry with the outcome after it; if the first cannot be written, the change is not made. Entries are also written as JSON log lines.
+Every sign-in step, logout, password and two-factor change, lockout, rejected cross-site request, first rate-limit hit of a client, bootstrap, `ticktrace admin` command and every change made in the admin area is recorded, and so is every change made with the `server`, `snmp`, `api`, `setting`, `retention`, `link`, `text` and `graph` commands (actor `cli`, with the admin area's action names such as `server.create` or `dashboard.set`; their read-only subcommands `list`, `get`, `show` and `test` are not recorded): time, actor, client address, user agent, action, object, result and reason, with a before/after diff for changes. A change gets a "requested" entry before it runs and an entry with the outcome after it; if the first cannot be written, the change is not made. Entries are also written as JSON log lines.
 
-Passwords, codes, recovery codes, two-factor seeds, SNMP credentials, session tokens and attempted unknown usernames are never recorded; a changed secret shows as a marker only. The table is append-only: the database refuses updates, deletes and truncation, and only retention removes old chunks (365 days by default, never below 90; see `audit_log` under Comparison).
+Passwords, codes, recovery codes, two-factor seeds, SNMP credentials, device API passwords, session tokens and attempted unknown usernames are never recorded; a changed secret shows as a marker only. The table is append-only: the database refuses updates, deletes and truncation, and only retention removes old chunks (365 days by default, never below 90; see `audit_log` under Comparison).
 
 ### Security model in brief
 
 - **Sessions** are server-side with a random token in the cookie. They end after 30 minutes without a request or 12 hours after sign-in, whichever comes first; the half-finished sign-in between password and code expires after 5 minutes. The token is replaced at sign-in and when the password changes, which also ends the user's other sessions. Disabling or deleting an account ends its sessions.
 - **CSRF** is defended in layers: Fetch Metadata and `Origin` checks (the public origin is trusted), a per-session token in the `X-CSRF-Token` header on every state-changing request, and `SameSite=Strict`. Rejections are audited.
 - **Headers.** Admin responses are never cached and never framed, and carry `X-Content-Type-Options`, `Referrer-Policy` and `Permissions-Policy`. The Content Security Policy is **enforced** and allows only the application's own files, with its inline script allowed by hash: no inline styles, no third-party hosts. `TICKTRACE_CSP_REPORT_ONLY=1` sends it as `Content-Security-Policy-Report-Only` instead, to debug a blocked resource (the `frame-ancestors` rule stays enforced, and the log warns at every start).
-- **Secrets** at rest: SNMP credentials are encrypted with `TICKTRACE_SECRET_KEY` and never returned by any endpoint or written to the logs.
+- **Secrets** at rest: SNMP credentials and device API passwords are encrypted with `TICKTRACE_SECRET_KEY` and never returned by any endpoint or written to the logs.
 
 ### Trying it locally
 
@@ -568,7 +621,7 @@ clock.example.org {
 ## API
 
 - `GET /healthz`
-- `GET /api/v1/servers` (the public servers: `id`, `label`, `is_reference`, `interval_s`, `state`, `snmp`; a server's host and port are private and appear in no public response, only in the admin API)
+- `GET /api/v1/servers` (the public servers: `id`, `label`, `is_reference`, `interval_s`, `state`, `snmp`, `device_api`; a server's host and port are private and appear in no public response, only in the admin API)
 - `GET /api/v1/servers/{id}/samples?from&to`
 - `GET /api/v1/servers/{id}/samples/agg?bucket=1m|1h&from&to` (1m: at most 31 days; 1h: at most 3660 days)
 - `GET /api/v1/servers/{id}/comparison?mode=reference|ensemble&from&to` (mode defaults to the `comparison_mode` setting)
@@ -580,7 +633,7 @@ clock.example.org {
 - `GET /graph/{slug}.png?range=1h|24h|7d|30d|1y&w=320..2000&h=200..1200&theme=dark|light&bands=0|1` (a public graph definition as a PNG that may be hot-linked and embedded anywhere; cached for 60 s; an unknown and a non-public slug get the same 404)
 - `GET /api/v1/graphs` (the public graph definitions; the page `/graphs` shows them with an embed snippet each)
 - Admin API under `/api/admin/` (session and CSRF token required; see Administration), including the graph definitions: `GET`/`POST /api/admin/graphs`, `GET`/`PATCH`/`DELETE /api/admin/graphs/{slug}`, `POST /api/admin/graphs/{slug}/rename` and `GET /api/admin/graphs/{slug}/preview.png` (see Embeddable graphs)
-- SNMP endpoints: see the SNMP section
+- SNMP endpoints: see the SNMP section; device API endpoints: see [Device API (meinbergOS)](#device-api-meinbergos); signal environment: see [Signal environment](#signal-environment)
 
 ## Development
 

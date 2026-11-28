@@ -79,8 +79,8 @@
   again with its outcome; the two are shown as one row. Times are in your timezone.
 </p>
 
-<form class="adm-form" data-wide="full" method="get" onsubmit={search} data-testid="audit-filters" novalidate>
-  <div class="adm-cols" data-min="wide">
+<form class="adm-form adm-panel" data-wide="full" method="get" onsubmit={search} data-testid="audit-filters" novalidate>
+  <div class="adm-cols aud-filters" data-min="wide">
     <Field id="aud-actor" label="Actor" error={errors.actor} hint="A username, exactly.">
       {#snippet children(a)}<input {...a} type="text" autocomplete="off" autocapitalize="none" spellcheck="false" bind:value={form.actor} />{/snippet}
     </Field>
@@ -205,7 +205,12 @@
 
 <style>
   .top {
-    margin-top: 1.25rem;
+    margin-top: var(--sp-4);
+  }
+  @media (min-width: 1100px) {
+    .aud-filters {
+      grid-template-columns: 1fr 1fr 1fr 1.3fr 1.3fr;
+    }
   }
   .diff-wrap {
     width: fit-content;

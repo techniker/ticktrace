@@ -135,7 +135,7 @@
 
   <fieldset class="adm-group">
     <legend>Operator limits. Empty means no limit; a value beyond a limit marks the server on the dashboard.</legend>
-    <div class="adm-cols">
+    <div class="adm-rows">
       {#each LIMITS as l (l.key)}
         <Field id="srv-{l.key}" label={l.label} error={errors[l.field]} hint={l.hint}>
           {#snippet children(a)}

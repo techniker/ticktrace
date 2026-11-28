@@ -453,3 +453,81 @@ func GraphTitle(raw string, max int) (string, error) {
 	}
 	return t, nil
 }
+
+// Device API (meinbergOS REST) settings.
+const (
+	MaxAPIUserLen     = 64
+	MinAPIPasswordLen = 4
+	MaxAPIPasswordLen = 255
+)
+
+// DeviceAPIBaseURL validates the base URL of a device's REST API:
+// https:// (or an explicit http://), a host, an optional port, and nothing
+// else (no credentials, path, query or fragment). It returns the canonical
+// form scheme://host[:port] with the host in lower case.
+func DeviceAPIBaseURL(raw string) (string, error) {
+	const field = "api.base_url"
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return "", Invalid(field, "must not be empty")
+	}
+	if len(s) > MaxURLBytes {
+		return "", Invalid(field, "must be at most %d bytes", MaxURLBytes)
+	}
+	u, err := url.Parse(s)
+	if err != nil {
+		return "", Invalid(field, "is not a valid URL")
+	}
+	switch {
+	case u.Scheme != "https" && u.Scheme != "http":
+		return "", Invalid(field, "must start with https:// (or http://)")
+	case u.User != nil:
+		return "", Invalid(field, "must not contain credentials")
+	case u.Hostname() == "":
+		return "", Invalid(field, "has no host")
+	case u.Path != "" && u.Path != "/", u.RawQuery != "", u.Fragment != "", u.Opaque != "", u.ForceQuery:
+		return "", Invalid(field, "must be scheme://host[:port] only (no path, query or fragment)")
+	case hasControl(u.Host, ""):
+		return "", Invalid(field, "must not contain control characters")
+	}
+	if p := u.Port(); p != "" {
+		n, err := strconv.Atoi(p)
+		if err != nil || n < 1 || n > 65535 || strconv.Itoa(n) != p {
+			return "", Invalid(field, "has an invalid port")
+		}
+	}
+	return u.Scheme + "://" + strings.ToLower(u.Host), nil
+}
+
+// DeviceAPIUser validates the API user name.
+func DeviceAPIUser(v string) error { return credential("api.username", v, 1, MaxAPIUserLen) }
+
+// DeviceAPIPassword validates the API password. It is at least 4 bytes,
+// because it is blanked out of every error text and a shorter one would
+// garble them. The message never contains it.
+func DeviceAPIPassword(v string) error {
+	return credential("api.password", v, MinAPIPasswordLen, MaxAPIPasswordLen)
+}
+
+// DeviceAPIPin normalises a certificate fingerprint (SHA-256, 64 hex
+// digits, optionally separated by colons or spaces, any case) to lower-case
+// hex without separators; "" means no pin.
+func DeviceAPIPin(raw string) (string, error) {
+	r := strings.NewReplacer(":", "", " ", "", "-", "")
+	p := strings.ToLower(r.Replace(strings.TrimSpace(raw)))
+	if p == "" {
+		return "", nil
+	}
+	if len(p) != 64 || strings.Trim(p, "0123456789abcdef") != "" {
+		return "", Invalid("api.tls_pin_sha256", "must be a SHA-256 fingerprint: 64 hex digits")
+	}
+	return p, nil
+}
+
+// DeviceAPIInterval validates the API poll interval (10-600 s).
+func DeviceAPIInterval(seconds int) error {
+	if seconds < MinSNMPInterval || seconds > MaxSNMPInterval {
+		return Invalid("api.interval_s", "must be %d to %d seconds", MinSNMPInterval, MaxSNMPInterval)
+	}
+	return nil
+}

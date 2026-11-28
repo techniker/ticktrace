@@ -276,3 +276,77 @@ func TestJoin(t *testing.T) {
 	boom := errors.New("database down")
 	require.Same(t, boom, Join(one, boom), "an internal error is not hidden among validation failures")
 }
+
+func TestDeviceAPIBaseURL(t *testing.T) {
+	for in, want := range map[string]string{
+		"https://Device.Example":     "https://device.example",
+		" https://192.0.2.7/ ":       "https://192.0.2.7",
+		"http://device.example:8080": "http://device.example:8080",
+		"https://[2001:db8::1]:8443": "https://[2001:db8::1]:8443",
+	} {
+		got, err := DeviceAPIBaseURL(in)
+		require.NoError(t, err, in)
+		assert.Equal(t, want, got, in)
+	}
+	for _, in := range []string{"", "device.example", "ftp://x", "https://u:p@x", "https://x/api/v5", "https://x?q",
+		"https://x#f", "https://x:0", "https://x:99999", "https://x:08", "https://", "file:///etc/passwd"} {
+		_, err := DeviceAPIBaseURL(in)
+		var e *Error
+		require.ErrorAs(t, err, &e, in)
+		assert.Equal(t, "api.base_url", e.Field)
+	}
+	_, err := DeviceAPIBaseURL("https://u:hunter22@x")
+	require.NotContains(t, err.Error(), "hunter22")
+}
+
+func TestDeviceAPICredentials(t *testing.T) {
+	require.NoError(t, DeviceAPIUser("monitor"))
+	require.Error(t, DeviceAPIUser(""))
+	require.Error(t, DeviceAPIUser(strings.Repeat("u", 65)))
+	require.Error(t, DeviceAPIUser("a\nb"))
+	require.NoError(t, DeviceAPIPassword("abcd"))
+	for _, bad := range []string{"", "abc", strings.Repeat("p", 256), "pass\x00word"} {
+		err := DeviceAPIPassword(bad)
+		require.Error(t, err)
+		if bad != "" {
+			require.NotContains(t, err.Error(), bad)
+		}
+	}
+}
+
+func TestDeviceAPIPin(t *testing.T) {
+	hex := strings.Repeat("0123456789abcdef", 4)
+	for in, want := range map[string]string{
+		"":                           "",
+		hex:                          hex,
+		strings.ToUpper(hex):         hex,
+		" " + hex + " ":              hex,
+		colons(strings.ToUpper(hex)): hex,
+	} {
+		got, err := DeviceAPIPin(in)
+		require.NoError(t, err, in)
+		assert.Equal(t, want, got)
+	}
+	for _, bad := range []string{"abc", hex + "00", strings.Repeat("g", 64)} {
+		_, err := DeviceAPIPin(bad)
+		require.Error(t, err, bad)
+	}
+}
+
+func colons(h string) string {
+	var b strings.Builder
+	for i := 0; i < len(h); i += 2 {
+		if i > 0 {
+			b.WriteByte(':')
+		}
+		b.WriteString(h[i : i+2])
+	}
+	return b.String()
+}
+
+func TestDeviceAPIInterval(t *testing.T) {
+	require.NoError(t, DeviceAPIInterval(10))
+	require.NoError(t, DeviceAPIInterval(600))
+	require.Error(t, DeviceAPIInterval(9))
+	require.Error(t, DeviceAPIInterval(601))
+}

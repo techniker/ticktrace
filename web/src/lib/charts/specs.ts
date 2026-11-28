@@ -6,9 +6,14 @@ import type uPlot from 'uplot';
 import { axisIncrs, formatAxisNs, formatTimeTicks, nsAxisRange, utcString } from '../format';
 import { overlayDash, withAlpha, type ChartTheme } from '../palette';
 
+/** Axis tick and label font: the page's monospace at the caption size. */
+export const AXIS_FONT = "400 11px 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace";
+
 export function axisStyle(t: ChartTheme): Partial<uPlot.Axis> {
   return {
     stroke: t.muted,
+    font: AXIS_FONT,
+    labelFont: AXIS_FONT,
     grid: { stroke: t.rule, width: 1 },
     ticks: { stroke: t.rule, width: 1 },
   };

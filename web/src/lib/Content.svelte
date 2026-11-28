@@ -13,40 +13,63 @@
 </script>
 
 {#if cfg && (cfg.texts.length > 0 || cfg.links.length > 0)}
-  <section class="content" data-testid="content" aria-label="Information">
-    {#each cfg.texts as t, i (i)}
-      <div class="text">{@html t.html}</div>
-    {/each}
-    {#if cfg.links.length > 0}
-      <nav aria-label="Links">
-        <h2>Links</h2>
-        <ul>
-          {#each cfg.links as l, i (i)}
-            <li><a href={l.url} rel="noopener noreferrer">{l.title}</a></li>
+  <section class="content" data-testid="content" aria-labelledby="content-h">
+    <div class="section-head"><h2 id="content-h">Information</h2></div>
+    <div class="grid" class:has-links={cfg.links.length > 0} class:has-texts={cfg.texts.length > 0}>
+      {#if cfg.texts.length > 0}
+        <div class="texts">
+          {#each cfg.texts as t, i (i)}
+            <div class="panel text">{@html t.html}</div>
           {/each}
-        </ul>
-      </nav>
-    {/if}
+        </div>
+      {/if}
+      {#if cfg.links.length > 0}
+        <nav class="panel links" aria-label="Links">
+          <h3 class="group-label">Links</h3>
+          <ul>
+            {#each cfg.links as l, i (i)}
+              <li><a href={l.url} rel="noopener noreferrer">{l.title}</a></li>
+            {/each}
+          </ul>
+        </nav>
+      {/if}
+    </div>
   </section>
 {/if}
 
 <style>
-  .content {
-    margin-top: 2rem;
-    border-top: 1px solid var(--rule);
-    padding-top: 1rem;
+  .grid {
     display: grid;
-    gap: 1rem;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--sp-4);
+    align-items: start;
+  }
+  @media (min-width: 720px) {
+    .grid.has-links.has-texts {
+      grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    }
+  }
+  .texts {
+    display: grid;
+    gap: var(--sp-4);
   }
   .text :global(h1),
   .text :global(h2),
-  .text :global(h3),
-  h2 {
-    font-size: 1rem;
-    margin: 0 0 0.5rem;
+  .text :global(h3) {
+    margin: 0 0 var(--sp-2);
+    font-size: var(--fs-md);
+    font-weight: 600;
   }
   .text :global(p) {
-    margin: 0 0 0.6rem;
+    margin: 0 0 var(--sp-3);
+  }
+  .text :global(ul),
+  .text :global(ol) {
+    margin: 0 0 var(--sp-3);
+    padding-left: 1.2rem;
+  }
+  .text :global(:last-child) {
+    margin-bottom: 0;
   }
   .text :global(pre),
   .text :global(code) {
@@ -55,8 +78,23 @@
   .text :global(img) {
     max-width: 100%;
   }
+  .text {
+    overflow-wrap: anywhere;
+  }
   ul {
     margin: 0;
-    padding-left: 1.2rem;
+    padding: 0;
+    list-style: none;
+  }
+  .links li a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2rem;
+    overflow-wrap: anywhere;
+  }
+  @media (max-width: 719.98px) {
+    .links li a {
+      min-height: var(--tap);
+    }
   }
 </style>

@@ -26,6 +26,10 @@ func TestPublicResponsesNeverNameTheServerAddress(t *testing.T) {
 	fs.servers[1].Public = true
 	fs.servers[0].Enabled, fs.servers[1].Enabled = true, true
 	fs.rows = []store.SampleRow{{TNs: 1_000_000_000, OffsetNs: 5, DelayNs: 9, Stratum: 1, RefID: "GPS"}}
+	// The device API source is configured with the address too (its base
+	// URL), every group public.
+	withDeviceAPI(t, fs, allGroups)
+	fs.apis[0].BaseURL = "https://" + host1 + ":54321"
 	h := newHandler(fs, "host", "eth0", fixedNow,
 		WithStats(&fakeStats{ser: statsSeries(300, false)}),
 		WithGraphs(stubGraphs{}),
@@ -47,7 +51,8 @@ func TestPublicResponsesNeverNameTheServerAddress(t *testing.T) {
 		"/compare",
 	}
 	for _, id := range []string{"1", "2", "999", "x"} {
-		for _, sub := range []string{"/samples", "/samples/agg", "/snmp", "/reqrate", "/snmp/metrics",
+		for _, sub := range []string{"/samples", "/samples/agg", "/snmp", "/reqrate", "/snmp/metrics", "/device-api",
+			"/device-api/metrics", "/device-api/metrics?key=sats_used", "/device-api/metrics?key=antenna_temp_c",
 			"/comparison", "/comparison/agg", "/stats", "/status", ""} {
 			paths = append(paths, "/api/v1/servers/"+id+sub, "/api/v1/servers/"+id+sub+q)
 		}

@@ -1,4 +1,5 @@
-<script lang="ts"></script>
+<script lang="ts">
+  import EmptyState from '../lib/ui/EmptyState.svelte';
+</script>
 
-<h1>Not found</h1>
-<p><a href="/">Back to the dashboard</a></p>
+<EmptyState title="Not found" href="/" linkText="Back to the dashboard">There is no page at this address.</EmptyState>

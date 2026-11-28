@@ -195,25 +195,25 @@
   }
 </script>
 
-<ChartBox testid="chart-stability" title="Stability — {server.label}" {loading} {error}>
-  <div class="controls">
-    <label>
+<ChartBox testid="chart-stability" title="Stability" subject={server.label} {loading} {error}>
+  {#snippet actions()}
+    <label class="field-inline">
       Statistic
-      <select bind:value={stat}>
+      <select class="ctl" bind:value={stat}>
         {#each Object.keys(STAT_NAMES) as k (k)}<option value={k}>{k.toUpperCase()}</option>{/each}
       </select>
     </label>
-    <label>
+    <label class="field-inline">
       Series
-      <select bind:value={series}>
+      <select class="ctl" bind:value={series}>
         {#each seriesOptions as k (k)}<option value={k}>{SERIES_NAMES[k]}</option>{/each}
       </select>
     </label>
-  </div>
+  {/snippet}
   {#if busy}
     <p class="warn small" role="status" data-testid="stability-busy">
       {busy}
-      {#if !loading}<button type="button" onclick={retry}>retry</button>{/if}
+      {#if !loading}<button type="button" class="btn" data-kind="plain" onclick={retry}>Retry</button>{/if}
     </p>
   {/if}
   {#if resp}
@@ -251,30 +251,16 @@
 </ChartBox>
 
 <style>
-  .controls {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem 1rem;
-    font-size: 0.85rem;
-    margin-bottom: 0.4rem;
-  }
-  select,
-  button {
-    font: inherit;
-    background: var(--surface-2);
-    color: var(--text);
-    border: 1px solid var(--rule);
-  }
   .stale {
     opacity: 0.4;
   }
   .labels {
     list-style: none;
     padding: 0;
-    margin: 0.4rem 0 0;
+    margin: var(--sp-2) 0 0;
     display: flex;
     flex-wrap: wrap;
-    gap: 0.2rem 1rem;
+    gap: var(--sp-1) var(--sp-4);
     color: var(--text-muted);
   }
   .muted {
@@ -284,6 +270,12 @@
     color: var(--warn);
   }
   .small {
-    font-size: 0.8rem;
+    font-size: var(--fs-xs);
+  }
+  .warn {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--sp-2);
   }
 </style>

@@ -310,9 +310,18 @@ func TestSettingAudit(t *testing.T) {
 	row = requirePair(t, rec, "dashboard.set", "settings:dashboard", "success")
 	require.Equal(t, map[string]any{"site_title": map[string]any{"from": "TickTrace", "to": "Harbour Time"}}, normalize(t, row.Diff))
 
+	var out bytes.Buffer
+	require.NoError(t, RunSetting(ctx, f, au, []string{"get", "gnss_baseline_days"}, &out))
+	require.Equal(t, "14\n", out.String())
+	require.NoError(t, RunSetting(ctx, f, au, []string{"set", "gnss_baseline_days", " 7"}, &bytes.Buffer{}))
+	row = requirePair(t, rec, "signal_env.set", "settings:gnss_baseline_days", "success")
+	require.Equal(t, map[string]any{"gnss_baseline_days": map[string]any{"from": "14", "to": "7"}}, normalize(t, row.Diff))
+
 	n := len(rec.rows)
 	require.NoError(t, RunSetting(ctx, f, au, []string{"get", "site_title"}, &bytes.Buffer{}))
 	require.Error(t, RunSetting(ctx, f, au, []string{"set", "comparison_mode", "bogus"}, &bytes.Buffer{}))
+	require.Error(t, RunSetting(ctx, f, au, []string{"set", "gnss_baseline_days", "2"}, &bytes.Buffer{}))
+	require.Error(t, RunSetting(ctx, f, au, []string{"set", "gnss_baseline_days", "31"}, &bytes.Buffer{}))
 	require.Len(t, rec.rows, n, "get and refused input write nothing")
 }
 

@@ -51,6 +51,19 @@ type fakeStore struct {
 	statusEvs []store.StatusEvent
 	currents  map[int64]store.StatusCurrent
 	prior     *store.StatusEvent
+
+	apis      []store.DeviceAPITarget
+	apiAt     int64
+	apiRaw    []byte
+	apiPoints []store.DeviceAPIPoint
+	gotAPIKey string
+	gotAPIIdx string
+	gotAPIAll bool
+
+	gnssEvents []store.GNSSEvent
+	gnssState  store.GNSSEnvState
+	gnssMap    []byte
+	gnssObs    []store.GNSSObs
 }
 
 type metricPoint = struct {

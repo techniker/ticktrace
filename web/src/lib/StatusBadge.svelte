@@ -13,7 +13,7 @@
   <span class="swatch" data-shape={toneShape(statusTone(state))} aria-hidden="true"></span>
   <span data-testid="status-label">{status ? statusLabel(state) : 'status unavailable'}</span>
   {#if status?.stale}
-    <span class="stale" data-testid="stale" title="The latest evaluation is older than two probing intervals">stale</span>
+    <span class="chip stale" data-testid="stale" title="The latest evaluation is older than two probing intervals">stale</span>
   {/if}
 </span>
 {#if status && status.within_uncertainty_of_limit.length > 0}
@@ -28,24 +28,13 @@
   .status {
     display: inline-flex;
     align-items: center;
-    gap: 0.4rem;
     flex-wrap: wrap;
+    gap: var(--sp-2);
+    font-weight: 600;
   }
-  .swatch {
-    width: 0.7rem;
-    height: 0.7rem;
-    border: 1px solid var(--rule);
-    background: var(--text-muted);
-    flex: none;
-  }
-  .tone-ok .swatch {
-    background: var(--ok);
-  }
-  .tone-warn .swatch {
-    background: var(--warn);
-  }
-  .tone-bad .swatch {
-    background: var(--bad);
+  .status > .swatch {
+    width: 0.75rem;
+    height: 0.75rem;
   }
   .tone-ok {
     color: var(--ok);
@@ -60,16 +49,15 @@
     color: var(--text-muted);
   }
   .stale {
-    color: var(--warn);
-    border: 1px solid var(--warn);
-    padding: 0 0.3rem;
-    font-size: 0.85em;
+    border-color: var(--warn);
+    color: var(--text);
+    font-weight: 400;
   }
   .within {
     list-style: none;
-    margin: 0.25rem 0 0;
+    margin: var(--sp-1) 0 0;
     padding: 0;
     color: var(--text-muted);
-    font-size: 0.85em;
+    font-size: var(--fs-sm);
   }
 </style>

@@ -126,7 +126,8 @@
     display: grid;
     grid-template-rows: 1fr auto;
     place-items: center;
-    padding: 1rem;
+    padding: max(1rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right)) max(1rem, env(safe-area-inset-bottom))
+      max(1rem, env(safe-area-inset-left));
   }
   .face {
     width: 100%;
@@ -137,7 +138,8 @@
   footer {
     text-align: center;
     color: var(--text-muted);
-    font-size: 0.85rem;
+    /* Scales with the face on a wall display. */
+    font-size: clamp(0.85rem, 1.4vw, 1.4rem);
   }
   p {
     margin: 0.15rem 0;

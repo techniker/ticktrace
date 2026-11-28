@@ -126,3 +126,549 @@ button:focus-visible {
 .swatch[data-shape='diamond'] {
   transform: rotate(45deg) scale(0.85);
 }
+
+/* ---------------------------------------------------------------------------
+   Design system: spacing, type and shape tokens, and the shared component
+   classes used by the public pages and the admin area alike (panels, section
+   heads, key-value lists, chips, notes, buttons, segmented controls).
+   Breakpoints: below 720 px one column (phones), 720–1099 px two columns,
+   1100 px and up the wide layouts. Below 720 px every control is at least
+   44 px tall. */
+:root {
+  --sp-1: 0.25rem;
+  --sp-2: 0.5rem;
+  --sp-3: 0.75rem;
+  --sp-4: 1rem;
+  --sp-5: 1.5rem;
+  --sp-6: 2rem;
+  --sp-7: 3rem;
+  --fs-xs: 0.75rem;
+  --fs-sm: 0.85rem;
+  --fs-md: 1rem;
+  --fs-lg: 1.15rem;
+  --fs-xl: 1.4rem;
+  --fs-hero: 1.6rem;
+  --radius: 6px;
+  --radius-sm: 4px;
+  --content-max: 80rem;
+  /* Touch target: 44 px (the base size is 15 px, so not in rem). */
+  --tap: 44px;
+  --ctl-h: 2rem;
+  --gutter: var(--sp-4);
+}
+@media (max-width: 719.98px) {
+  :root {
+    --ctl-h: var(--tap);
+    --gutter: max(var(--sp-4), env(safe-area-inset-left), env(safe-area-inset-right));
+  }
+}
+
+h1,
+h2,
+h3,
+h4 {
+  line-height: 1.25;
+}
+
+/* Small helpers */
+.muted {
+  color: var(--text-muted);
+}
+.nw {
+  white-space: nowrap;
+}
+.small {
+  font-size: var(--fs-sm);
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.scroll-x {
+  position: relative;
+  overflow-x: auto;
+  max-width: 100%;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Page head: the h1 (one size on every page), a muted meta line and, on the
+   right, the status or the page's controls. */
+.page-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--sp-2) var(--sp-4);
+  margin: 0 0 var(--sp-5);
+}
+.page-head > :first-child {
+  min-width: 0;
+}
+.page-title,
+.page-head h1 {
+  margin: 0;
+  font-size: var(--fs-xl);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.page-head .meta {
+  margin: var(--sp-1) 0 0;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+.page-head .aside {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-3);
+}
+
+/* Panel */
+.panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  margin: 0;
+  padding: var(--sp-4);
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+}
+@media (max-width: 719.98px) {
+  .panel {
+    padding: var(--sp-3);
+  }
+}
+.panel-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-2) var(--sp-4);
+  margin-bottom: var(--sp-3);
+}
+.panel-head > .title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sp-1) var(--sp-3);
+  min-width: 0;
+}
+.panel-head h2,
+.panel-head h3 {
+  margin: 0;
+  font-size: var(--fs-lg);
+  font-weight: 600;
+}
+.panel-head .meta {
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  font-weight: 400;
+}
+.panel-head .actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.panel > :last-child {
+  margin-bottom: 0;
+}
+
+/* A group label inside a panel (never a panel title). */
+.group-label {
+  margin: 0 0 var(--sp-2);
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+/* Section head: h2 on the left, controls on the right, one rule under it. */
+.section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2) var(--sp-4);
+  margin: var(--sp-6) 0 var(--sp-3);
+  padding-bottom: var(--sp-2);
+  border-bottom: 1px solid var(--rule);
+}
+.section-head h2 {
+  margin: 0;
+  font-size: var(--fs-lg);
+  font-weight: 600;
+}
+.section-head .controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-3);
+  font-size: var(--fs-sm);
+  min-width: 0;
+}
+
+/* Key-value list */
+.kv {
+  display: grid;
+  grid-template-columns: minmax(7rem, max-content) minmax(0, 1fr);
+  gap: var(--sp-1) var(--sp-4);
+  margin: 0;
+  align-items: baseline;
+}
+.kv > dt {
+  color: var(--text-muted);
+}
+.kv > dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+.kv > .full {
+  grid-column: 1 / -1;
+}
+@media (min-width: 900px) {
+  .kv.cols-2 {
+    grid-template-columns: minmax(7rem, max-content) minmax(0, 1fr) minmax(7rem, max-content) minmax(0, 1fr);
+  }
+}
+@media (max-width: 22rem) {
+  .kv:not(.keep) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .kv:not(.keep) > dd {
+    margin-bottom: var(--sp-2);
+  }
+}
+
+/* Status swatch: a shape as well as a colour (see the data-shape rules above). */
+.swatch {
+  display: inline-block;
+  flex: none;
+  width: 0.65rem;
+  height: 0.65rem;
+  border: 1px solid var(--rule);
+  background: var(--text-muted);
+}
+.tone-ok > .swatch,
+.swatch.tone-ok {
+  background: var(--ok);
+}
+.tone-warn > .swatch,
+.swatch.tone-warn {
+  background: var(--warn);
+}
+.tone-bad > .swatch,
+.swatch.tone-bad {
+  background: var(--bad);
+}
+
+/* Chip: toned chips lead with the swatch and keep the text in --text;
+   neutral chips have a muted key and a plain value. */
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1) var(--sp-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  max-width: 100%;
+  padding: 0.1rem var(--sp-2);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: var(--fs-sm);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+.chip .k {
+  color: var(--text-muted);
+}
+a.chip:hover {
+  border-color: var(--accent);
+}
+.chip.more {
+  color: var(--accent);
+}
+/* A small meter (satellites good / in view). */
+.meter {
+  display: inline-block;
+  flex: none;
+  width: 2.5rem;
+  height: 0.4rem;
+  border: 1px solid var(--rule);
+  border-radius: 2px;
+  background: var(--surface);
+  overflow: hidden;
+}
+.meter > span {
+  display: block;
+  height: 100%;
+  background: var(--ok);
+}
+
+/* Note / banner: a 3 px left rule in the tone. */
+.note {
+  margin: 0 0 var(--sp-4);
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--rule);
+  border-left: 3px solid var(--text-muted);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
+}
+.note[data-kind='info'] {
+  border-left-color: var(--accent);
+}
+.note[data-kind='ok'] {
+  border-left-color: var(--ok);
+}
+.note[data-kind='warn'] {
+  border-left-color: var(--warn);
+}
+.note[data-kind='error'] {
+  border-left-color: var(--bad);
+}
+.note.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2) var(--sp-4);
+}
+
+/* Buttons */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-2);
+  min-height: var(--ctl-h);
+  padding: 0.3rem var(--sp-4);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-sm);
+  background: var(--accent);
+  color: var(--bg);
+  font: inherit;
+  font-weight: 600;
+  line-height: 1.2;
+  text-decoration: none;
+  cursor: pointer;
+}
+.btn[data-kind='plain'] {
+  border-color: var(--rule);
+  background: var(--surface-2);
+  color: var(--text);
+  font-weight: 400;
+}
+.btn[data-kind='danger'] {
+  border-color: var(--bad);
+  background: transparent;
+  color: var(--bad);
+}
+.btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Segmented control: buttons (aria-pressed) or radios in one frame. It
+   wraps instead of overflowing. */
+.seg {
+  display: inline-flex;
+  flex-wrap: wrap;
+  max-width: 100%;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  overflow: hidden;
+}
+.seg > button,
+.seg > label {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1 0 auto;
+  min-height: var(--ctl-h);
+  margin: 0;
+  padding: 0 0.7rem;
+  border: 0;
+  border-right: 1px solid var(--rule);
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.seg > :last-child {
+  border-right: 0;
+}
+.seg > button[aria-pressed='true'],
+.seg > label:has(input:checked) {
+  background: var(--surface-2);
+  color: var(--text);
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+.seg > label > input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.seg > button:focus-visible,
+.seg > label:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* Form controls outside the admin forms (selects in section heads). */
+.ctl {
+  min-height: var(--ctl-h);
+  max-width: 100%;
+  padding: 0 var(--sp-2);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-sm);
+}
+.ctl:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.field-inline {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1) var(--sp-2);
+  min-width: 0;
+  color: var(--text-muted);
+}
+.toggle-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: var(--ctl-h);
+  padding: 0 var(--sp-3);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+.toggle-chip:has(input:checked) {
+  color: var(--text);
+  background: var(--surface-2);
+}
+.toggle-chip input {
+  width: 1.05rem;
+  height: 1.05rem;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+/* Grids of panels */
+.grid-2 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: var(--sp-4);
+  align-items: stretch;
+}
+.stack {
+  display: grid;
+  gap: var(--sp-4);
+}
+
+/* "About this chart": explanatory text, closed by default. */
+details.disclose {
+  margin-top: var(--sp-2);
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+details.disclose > summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.75rem;
+  color: var(--text-muted);
+  cursor: pointer;
+  list-style: none;
+}
+details.disclose > summary::-webkit-details-marker {
+  display: none;
+}
+details.disclose > summary::before {
+  content: '▸';
+  display: inline-block;
+  width: 1.1em;
+}
+details.disclose[open] > summary::before {
+  content: '▾';
+}
+details.disclose > summary:hover {
+  color: var(--text);
+}
+details.disclose > summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+@media (max-width: 719.98px) {
+  details.disclose > summary {
+    min-height: var(--tap);
+  }
+}
+
+/* Loading placeholders */
+.skeleton {
+  display: block;
+  height: 0.9rem;
+  margin: var(--sp-2) 0;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+.skeleton.w-40 {
+  width: 40%;
+}
+.skeleton.w-60 {
+  width: 60%;
+}
+.skeleton.w-80 {
+  width: 80%;
+}
+.skeleton.tall {
+  height: 7.5rem;
+  margin-top: auto;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .skeleton {
+    animation: skeleton-pulse 1.6s ease-in-out infinite;
+  }
+}
+@keyframes skeleton-pulse {
+  50% {
+    opacity: 0.45;
+  }
+}

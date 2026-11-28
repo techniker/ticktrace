@@ -55,6 +55,19 @@ type Store interface {
 		AtNs int64
 		store.SNMPMetricRow
 	}, error)
+	GetDeviceAPITarget(ctx context.Context, serverID int64) (store.DeviceAPITarget, bool, error)
+	ListDeviceAPITargets(ctx context.Context) ([]store.DeviceAPITarget, error)
+	LatestDeviceAPISnapshot(ctx context.Context, serverID int64) (atNs int64, snapshot []byte, ok bool, err error)
+	DeviceAPIMetricSeries(ctx context.Context, serverID int64, key, idx string, all bool, fromNs, toNs int64) ([]store.DeviceAPIPoint, error)
+	// The signal environment (internal/gnssenv).
+	DeviceAPIMetricBuckets(ctx context.Context, serverID int64, key string, fromNs, toNs, bucketNs int64) ([]store.DeviceAPIPoint, error)
+	GNSSFirstObs(ctx context.Context, serverID int64) (int64, bool, error)
+	GetGNSSEnvState(ctx context.Context, serverID int64) (store.GNSSEnvState, error)
+	GNSSBaseline(ctx context.Context, serverID int64) ([]store.GNSSBaselineCell, error)
+	GNSSObsRange(ctx context.Context, serverID, fromNs, toNs int64, minEl int, system string) ([]store.GNSSObs, error)
+	GNSSEvents(ctx context.Context, serverID, sinceNs int64, limit int) ([]store.GNSSEvent, error)
+	ActiveGNSSEvent(ctx context.Context, serverID int64) (store.GNSSEvent, bool, error)
+	GNSSEnvMap(ctx context.Context, serverID int64, windowS int) (computedNs int64, payload []byte, ok bool, err error)
 }
 
 type handler struct {
@@ -123,6 +136,9 @@ func newHandler(st Store, mode, iface string, now func() time.Time, opts ...Opti
 	mux.HandleFunc("GET /api/v1/servers/{id}/snmp", h.snmp)
 	mux.HandleFunc("GET /api/v1/servers/{id}/reqrate", h.reqRate)
 	mux.HandleFunc("GET /api/v1/servers/{id}/snmp/metrics", h.snmpMetrics)
+	mux.HandleFunc("GET /api/v1/servers/{id}/device-api", h.deviceAPI)
+	mux.HandleFunc("GET /api/v1/servers/{id}/device-api/metrics", h.deviceAPIMetrics)
+	mux.HandleFunc("GET /api/v1/servers/{id}/gnss-env", h.gnssEnv)
 	mux.HandleFunc("GET /api/v1/servers/{id}/comparison", h.comparison)
 	mux.HandleFunc("GET /api/v1/servers/{id}/comparison/agg", h.comparisonAgg)
 	mux.HandleFunc("GET /api/v1/servers/{id}/samples/agg", h.samplesAgg)
@@ -190,6 +206,8 @@ type serverJSON struct {
 	IntervalS   int    `json:"interval_s"`
 	State       string `json:"state"`
 	SNMP        bool   `json:"snmp"`
+	// DeviceAPI is set when the server has a meinbergOS API source.
+	DeviceAPI bool `json:"device_api"`
 }
 
 func (h *handler) servers(w http.ResponseWriter, r *http.Request) {
@@ -211,6 +229,16 @@ func (h *handler) servers(w http.ResponseWriter, r *http.Request) {
 	for _, t := range targets {
 		hasSNMP[t.ServerID] = true
 	}
+	apis, err := h.st.ListDeviceAPITargets(ctx)
+	if err != nil {
+		slog.Error("api: list device api targets", "err", err)
+		writeErr(w, http.StatusInternalServerError, "internal error")
+		return
+	}
+	hasAPI := make(map[int64]bool, len(apis))
+	for _, t := range apis {
+		hasAPI[t.ServerID] = true
+	}
 	out := make([]serverJSON, 0, len(list))
 	follows := store.FollowsOthers(list)
 	for _, s := range list {
@@ -223,6 +251,7 @@ func (h *handler) servers(w http.ResponseWriter, r *http.Request) {
 			IntervalS:   s.EffectiveIntervalS(follows),
 			State:       s.State,
 			SNMP:        hasSNMP[s.ID],
+			DeviceAPI:   hasAPI[s.ID],
 		})
 	}
 	writeJSON(w, http.StatusOK, out)

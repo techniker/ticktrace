@@ -257,20 +257,23 @@
 {/if}
 
 {#if users}
+  <p class="adm-msg" data-kind="info">
+    Locked: too many failed sign-ins in a row. Unlocking, or setting a new password, lifts it; enabling does not.
+  </p>
   <div class="adm-table-wrap">
     <table class="adm-table" data-stack data-testid="users-table">
       <thead><tr><th>Username</th><th>State</th><th>Two-factor</th><th>Created</th><th>Actions</th></tr></thead>
       <tbody>
         {#each users as u (u.id)}
           <tr data-testid="user-row-{u.username}">
-            <td data-label="Username">{u.username}{u.username === me ? ' (you)' : ''}</td>
+            <td data-head>{u.username}{u.username === me ? ' (you)' : ''}</td>
             <td data-label="State">
               {#if u.disabled}<span class="adm-tag" data-kind="bad">disabled</span>{:else}<span class="adm-tag" data-kind="ok">enabled</span>{/if}
               {#if u.locked}<span class="adm-tag" data-kind="bad" data-testid="user-locked">locked</span>{/if}
               {#if u.must_change_password}<span class="adm-tag" data-kind="warn">must change password</span>{/if}
             </td>
             <td data-label="Two-factor">{u.totp_enabled ? 'on' : 'off'}</td>
-            <td data-label="Created">{showTime(u.created_at)}</td>
+            <td data-label="Created">{showTime(u.created_at)} <span class="adm-muted">local</span></td>
             <td data-label="Actions">
               <span class="adm-row-actions">
                 {#if u.disabled}
@@ -290,9 +293,6 @@
       </tbody>
     </table>
   </div>
-  <p class="adm-hint">
-    Locked: too many failed sign-ins in a row. Unlocking, or setting a new password, lifts it; enabling does not.
-  </p>
 {/if}
 
 <Confirm

@@ -42,6 +42,8 @@
   let el: HTMLDivElement;
   let slot: HTMLDivElement;
   let enlarged = $state(false);
+  // The cursor is on the plot: the legend shows the values at it.
+  let hovering = $state(false);
   let down: [number, number] | null = null;
   let UPlot = $state.raw<typeof uPlot | null>(null);
   let themeTick = $state(0);
@@ -204,6 +206,7 @@
   <div
     class="chart"
     class:enlarged
+    class:hovering
     bind:this={el}
     data-testid="chart"
     data-gaps={gaps}
@@ -213,6 +216,8 @@
     tabindex="0"
     aria-label={`${enlarged ? 'Shrink graph' : 'Enlarge graph'}: ${label}`}
     aria-expanded={enlarged}
+    onpointermove={(e) => (hovering = !!(e.target as Element).closest?.('.u-over'))}
+    onpointerleave={() => (hovering = false)}
     onpointerdown={(e) => {
       down = [e.clientX, e.clientY];
       pointer = e.pointerType;
@@ -248,7 +253,8 @@
     padding: 0.75rem 1rem;
     overflow: auto;
     background: var(--bg);
-    border: 1px solid var(--border, currentColor);
+    border: 1px solid var(--rule);
+    border-radius: var(--radius);
     cursor: zoom-out;
   }
   .chart.enlarged::before {
@@ -265,8 +271,23 @@
     overflow: hidden;
   }
   .chart :global(.u-legend) {
-    font-size: 0.78rem;
+    font-size: var(--fs-xs);
     text-align: left;
+  }
+  /* Without the cursor on the plot the legend is the series toggles only:
+     the time row and the value cells are kept (no reflow) but not shown. */
+  .chart:not(.hovering) :global(.u-legend .u-value),
+  .chart:not(.hovering) :global(.u-legend .u-series:first-child) {
+    visibility: hidden;
+  }
+  .chart :global(.u-legend .u-series > th) {
+    cursor: pointer;
+  }
+  @media (max-width: 719.98px) {
+    .chart :global(.u-legend .u-series > th) {
+      height: var(--tap);
+      padding-right: var(--sp-3);
+    }
   }
   .chart :global(.u-legend .u-marker) {
     border-radius: 2px;

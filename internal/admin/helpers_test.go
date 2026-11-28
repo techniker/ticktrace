@@ -122,6 +122,7 @@ func newEnv(t *testing.T, opts ...envOpt) *env {
 	d := Deps{
 		Prober:      prober,
 		Poller:      poller,
+		APIPoller:   leakyAPIPoller{box: box},
 		NetworkMode: "host",
 		Interface:   "eth0",
 		HWTS: func(string) hwts.Capability {
@@ -229,6 +230,9 @@ func (c *client) do(method, path string, body any, mods ...func(*http.Request)) 
 	}
 	if method == "PUT" && strings.HasPrefix(path, "/api/admin/servers/") && strings.HasSuffix(path, "/snmp") {
 		body = c.withVersion(strings.TrimSuffix(path, "/snmp"), path, "server_version", body)
+	}
+	if method == "PUT" && strings.HasPrefix(path, "/api/admin/servers/") && strings.HasSuffix(path, "/api") {
+		body = c.withVersion(strings.TrimSuffix(path, "/api"), path, "server_version", body)
 	}
 	var rd *bytes.Reader
 	if raw, ok := body.(rawBody); ok {

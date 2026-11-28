@@ -40,6 +40,22 @@ export const SERIES: Record<ThemeName, readonly string[]> = {
   light: ['#0072B2', '#D55E00', '#009E73', '#CC79A7', '#882255', '#332288', '#5028F8', '#5890F8', '#C800A0', '#709048'],
 };
 
+/**
+ * Sequential colours of the signal environment's sky map, weakest to
+ * strongest C/N0 deficit (five bins), per theme: light runs from pale sand
+ * to dark plum on white, dark from dusk violet to pale gold on the dark
+ * surface, so the strongest deficit is also the strongest mark in both
+ * themes. palettecheck.ts requires lightness to change monotonically under
+ * normal vision and every simulated deficiency, neighbouring steps to stay
+ * SEQ_STEP_MIN_DE00 apart, the first step to stand out from the surface (an
+ * empty cell) and the last to reach 3:1 against it. The cell's value is also
+ * in its tooltip and the worst cells are listed as text.
+ */
+export const SEQUENTIAL: Record<ThemeName, readonly string[]> = {
+  light: ['#f4e3c1', '#f1a85f', '#d9572b', '#9c1f3e', '#4f0d4a'],
+  dark: ['#3a2d4f', '#7b3a78', '#c4466a', '#f08a4b', '#f9dd8a'],
+};
+
 export interface ThemeTokens {
   bg: string;
   surface: string;

@@ -1,0 +1,46 @@
+{
+ "data": {
+  "caCertificates": [],
+  "commissioningMode": false,
+  "configSets": {
+   "hasChanged": false,
+   "isUnconfigured": false
+  },
+  "hardware": {
+   "coreModule": "None",
+   "fpgaType": "Cyclone5 SoC",
+   "modelCode": 75,
+   "modelName": "microSync TRX200",
+   "processorType": "Cortex A9",
+   "serialNumber": "SYSSERIAL001"
+  },
+  "powerSupplies": {
+   "detected": 2,
+   "failed": 0,
+   "list": [
+    {
+     "index": 0,
+     "state": "Power OK"
+    },
+    {
+     "index": 1,
+     "state": "Power OK"
+    }
+   ],
+   "plugged": 2,
+   "supported": 2,
+   "unplugged": 0
+  },
+  "resources": {
+   "cpuUtilization": 8.74,
+   "load15M": 0.24,
+   "load1M": 0.39,
+   "load5M": 0.33,
+   "ramFree": 590,
+   "ramSize": 1005,
+   "storageSize": 954,
+   "uptime": "1d, 2h, 3m",
+   "uptimeSec": 93780
+  }
+ }
+}

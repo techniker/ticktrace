@@ -80,7 +80,11 @@ func (b *Box) Open(blob, aad []byte) ([]byte, error) {
 	return pt, nil
 }
 
-// AAD binds a ciphertext to its server and field.
-func AAD(serverID int64, field string) []byte {
-	return []byte(fmt.Sprintf("ticktrace/snmp_target/%d/%s", serverID, field))
+// AAD binds a ciphertext of an SNMP credential to its server and field.
+func AAD(serverID int64, field string) []byte { return AADFor("snmp_target", serverID, field) }
+
+// AADFor binds a ciphertext to its table, server and field, so a sealed
+// value cannot be moved to another column, server or table.
+func AADFor(table string, serverID int64, field string) []byte {
+	return []byte(fmt.Sprintf("ticktrace/%s/%d/%s", table, serverID, field))
 }

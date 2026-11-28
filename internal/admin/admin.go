@@ -60,6 +60,7 @@ type Store interface {
 	// The management endpoints: the repositories of the domain services
 	// (internal/adminsvc).
 	adminsvc.ServerStore
+	adminsvc.DeviceAPIStore
 	adminsvc.SettingsStore
 	adminsvc.ContentStore
 	adminsvc.RetentionStore
@@ -107,6 +108,9 @@ type Deps struct {
 	// SNMP as unavailable.
 	Prober adminsvc.NTPProber
 	Poller adminsvc.SNMPPoller
+	// APIPoller reads a device's REST API for its test (*deviceapi.Poller);
+	// nil reports the test as unavailable.
+	APIPoller adminsvc.DeviceAPIPoller
 	// NetworkMode and Interface are the startup detection (netmode), shown
 	// on the measurement health page; HWTS queries the interface's
 	// hardware timestamping capability (nil: hwts.Detect).

@@ -139,19 +139,19 @@
 
 {#if series}
   <div class="adm-table-wrap">
-    <table class="adm-table" data-testid="retention-table">
+    <table class="adm-table" data-stack data-testid="retention-table">
       <thead><tr><th>Series</th><th>Kept</th><th>Default</th><th>Minimum</th><th></th></tr></thead>
       <tbody>
         {#each series as s (s.series)}
           <tr data-testid="retention-row-{s.series}">
-            <td>{s.series}</td>
-            <td data-testid="retention-kept-{s.series}">
+            <td data-head>{s.series}</td>
+            <td data-label="Kept" data-testid="retention-kept-{s.series}">
               {retentionText(s.effective_s)}
               {#if s.custom}<span class="adm-tag">changed</span>{/if}
               {#if s.invalid}<br /><span class="adm-field-error">Stored value “{s.stored}” is not used: {s.invalid}</span>{/if}
             </td>
-            <td>{retentionText(s.default_s)}</td>
-            <td>{retentionText(s.minimum_s)}</td>
+            <td data-label="Default">{retentionText(s.default_s)}</td>
+            <td data-label="Minimum">{retentionText(s.minimum_s)}</td>
             <td><button class="adm-btn" data-kind="plain" data-size="small" type="button" disabled={busy} onclick={() => open(s)} aria-label="Change {s.series}">Change</button></td>
           </tr>
         {/each}

@@ -103,6 +103,14 @@
   const CHOICES: Record<string, string[]> = { analog_mode: ['sweep', 'step'], led_color: ['red', 'amber', 'green'] };
   const hintOf = (k: string, d: DashboardSettings) =>
     [LABELS[k]?.hint, d.defaults[k] ? `Default: ${d.defaults[k]}.` : ''].filter(Boolean).join(' ') || null;
+
+  // The dashboard settings in groups: site, clock faces, beep.
+  const FACE_KEYS = ['faces_enabled', 'default_face', 'analog_mode', 'led_color'];
+  const GROUPS: { title: string; beep?: boolean; match: (k: string) => boolean }[] = [
+    { title: 'Site', match: (k) => !k.startsWith('beep_') && !FACE_KEYS.includes(k) },
+    { title: 'Clock faces', match: (k) => FACE_KEYS.includes(k) },
+    { title: 'Beep', beep: true, match: (k) => k.startsWith('beep_') },
+  ];
 </script>
 
 <h1>Settings</h1>
@@ -130,8 +138,8 @@
     <h2 id="set-h-dash">Public dashboard</h2>
     {#if dashNote}<p class="adm-msg" data-kind="ok" role="status" data-testid="dashboard-note">{dashNote}</p>{/if}
     {#if dashError}<p class="adm-msg" data-kind="error" role="alert" data-testid="dashboard-error">{dashError}</p>{/if}
-    <form class="adm-form" data-wide method="post" onsubmit={saveDashboard} data-testid="dashboard-form" novalidate>
-      {#each dash.keys as k (k)}
+    <form class="adm-form" data-wide="full" method="post" onsubmit={saveDashboard} data-testid="dashboard-form" novalidate>
+      {#snippet field(k: string)}
         {#if k === 'faces_enabled'}
           <fieldset class="adm-group" aria-describedby={errors[k] ? 'dash-faces-error' : undefined}>
             <legend>{LABELS[k].label}</legend>
@@ -161,7 +169,7 @@
             {#if errors[k]}<p class="adm-field-error" id="dash-alarms-error" role="alert" data-testid="dash-show_alarms_public-error">{errors[k]}</p>{/if}
           </fieldset>
         {:else}
-          <Field id="dash-{k}" label={LABELS[k]?.label ?? k} error={errors[k]} hint={hintOf(k, dash)}>
+          <Field id="dash-{k}" label={LABELS[k]?.label ?? k} error={errors[k]} hint={dash ? hintOf(k, dash) : undefined}>
             {#snippet children(a)}
               {#if k === 'default_face'}
                 <select {...a} bind:value={values[k]}>
@@ -177,8 +185,56 @@
             {/snippet}
           </Field>
         {/if}
-      {/each}
-      <div class="adm-actions"><button class="adm-btn" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save dashboard settings'}</button></div>
+      {/snippet}
+      <div class="set-groups">
+        {#each GROUPS as g (g.title)}
+          {@const ks = dash.keys.filter(g.match)}
+          {#if ks.length > 0}
+            <fieldset class="set-group" class:beep={g.beep}>
+              <legend>{g.title}</legend>
+              <div class="set-fields">
+                {#each ks as k (k)}{@render field(k)}{/each}
+              </div>
+            </fieldset>
+          {/if}
+        {/each}
+      </div>
+      <div class="adm-actions set-save"><button class="adm-btn" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save dashboard settings'}</button></div>
     </form>
   </section>
 {/if}
+
+<style>
+  .set-groups {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--sp-4);
+  }
+  @media (min-width: 1100px) {
+    .set-groups {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  .set-group {
+    margin: 0;
+    padding: var(--sp-4);
+    border: 1px solid var(--rule);
+    border-radius: var(--radius-sm);
+    min-width: 0;
+  }
+  .set-group > legend {
+    padding: 0 var(--sp-2);
+    font-weight: 600;
+  }
+  .set-fields {
+    display: grid;
+    gap: var(--sp-4);
+  }
+  .beep .set-fields {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  }
+  .set-save {
+    padding-top: var(--sp-3);
+    border-top: 1px solid var(--rule);
+  }
+</style>

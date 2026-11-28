@@ -229,9 +229,13 @@ export const AUDIT_ACTIONS = [
   'server.delete',
   'server.snmp.set',
   'server.snmp.remove',
+  'server.api.set',
+  'server.api.remove',
+  'server.api.test',
   'server.test',
   'server.rate_reset',
   'comparison.set',
+  'signal_env.set',
   'dashboard.set',
   'link.*',
   'text.*',
@@ -463,6 +467,134 @@ export function snmpBody(f: SnmpForm): Built<Record<string, unknown>> {
     if (f.v3PrivPass !== '') body.v3_priv_pass = f.v3PrivPass;
   }
   return { ok: true, body };
+}
+
+// ---- Device API (meinbergOS REST) ----
+
+/** The device API block of a server as the admin API shows it (the password only as set / not set). */
+export interface DeviceApiView {
+  enabled: boolean;
+  base_url: string;
+  username: string;
+  password: string;
+  tls_pin_sha256: string;
+  interval_s: number;
+  public_receiver: boolean;
+  public_antenna: boolean;
+  public_system: boolean;
+  public_skyplot: boolean;
+  /** The signal environment analysis (interference, multipath and spoofing indicators). */
+  public_signal_env: boolean;
+  /** Follow the server's SNMP flags (hidden without SNMP). */
+  public_position: boolean;
+  public_identifiers: boolean;
+  /** ok, never, or the kind of the last error: unauthorized, unreachable, tls, error. */
+  status: string;
+  last_ok: string;
+  last_error: string;
+  last_error_kind: string;
+  last_error_at: string;
+}
+
+export interface DeviceApiTest {
+  ok: boolean;
+  at: string;
+  duration_ns: number;
+  error: string;
+  error_kind: string;
+  partial: string[];
+  tls: {
+    fingerprint_sha256: string;
+    chain_verified: boolean;
+    chain_error?: string;
+    pinned: boolean;
+    pin_matches: boolean;
+    subject?: string;
+    not_after?: string;
+  };
+  snapshot: Record<string, unknown> | null;
+  /** Whether the unit's sky history can be read (absent: this process cannot tell). */
+  history?: { available: boolean; files: number; note: string } | null;
+}
+
+export interface ApiForm {
+  enabled: boolean;
+  baseUrl: string;
+  username: string;
+  /** Write-only: never filled from the server; empty keeps the stored value. */
+  password: string;
+  interval: string;
+  publicReceiver: boolean;
+  publicAntenna: boolean;
+  publicSystem: boolean;
+  publicSkyplot: boolean;
+  publicSignalEnv: boolean;
+}
+
+/** The device API form of a stored block (password always empty), or the defaults (every group public). */
+export function apiForm(v: DeviceApiView | null): ApiForm {
+  return {
+    enabled: v ? v.enabled : true,
+    baseUrl: v ? v.base_url : '',
+    username: v ? v.username : '',
+    password: '',
+    interval: String(v ? v.interval_s : 60),
+    publicReceiver: v ? v.public_receiver : true,
+    publicAntenna: v ? v.public_antenna : true,
+    publicSystem: v ? v.public_system : true,
+    publicSkyplot: v ? v.public_skyplot : true,
+    publicSignalEnv: v ? (v.public_signal_env ?? true) : true,
+  };
+}
+
+/**
+ * The body of a device API update. The password is left out when not
+ * typed (the stored one is kept while the base URL stays the same); the
+ * pin is not part of the form (it is set by trusting a tested certificate).
+ */
+export function apiBody(f: ApiForm): Built<Record<string, unknown>> {
+  const errors: Record<string, string> = {};
+  const interval = whole(f.interval);
+  if (interval === null) errors.interval_s = 'Enter the interval in seconds.';
+  else if (interval < 10 || interval > 600) errors.interval_s = 'Enter 10 to 600 seconds.';
+  if (f.username.trim() === '') errors.username = 'Enter the user name of the API account.';
+  if (Object.keys(errors).length > 0) return { ok: false, errors };
+  const body: Record<string, unknown> = {
+    enabled: f.enabled,
+    base_url: f.baseUrl.trim(),
+    username: f.username.trim(),
+    interval_s: interval,
+    public_receiver: f.publicReceiver,
+    public_antenna: f.publicAntenna,
+    public_system: f.publicSystem,
+    public_skyplot: f.publicSkyplot,
+    public_signal_env: f.publicSignalEnv,
+  };
+  if (f.password !== '') body.password = f.password;
+  return { ok: true, body };
+}
+
+/** The status line of a device API block. */
+export function apiStatusText(v: DeviceApiView): string {
+  switch (v.status) {
+    case 'ok':
+      return 'API: last OK';
+    case 'never':
+      return 'API: not polled yet';
+    case 'unauthorized':
+      return 'API: unauthorized';
+    case 'unreachable':
+      return 'API: unreachable';
+    case 'tls':
+      return 'API: certificate not trusted';
+    default:
+      return 'API: error';
+  }
+}
+
+/** A SHA-256 fingerprint in colon-separated upper-case pairs, as browsers show it. */
+export function fingerprintText(hex: string): string {
+  return (hex.toUpperCase().match(/.{1,2}/g) ?? []).join(':');
 }
 
 // ---- Dashboard settings ----

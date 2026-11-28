@@ -13,7 +13,7 @@ import (
 const day = 24 * time.Hour
 
 var allHypertables = []string{"ntp_request", "ntp_sample", "ntp_cycle", "host_clock", "comparison",
-	"snmp_poll", "snmp_metric", "snmp_state", "ntp_req_rate", "audit_log"}
+	"snmp_poll", "snmp_metric", "snmp_state", "ntp_req_rate", "device_api_metric", "gnss_obs", "audit_log"}
 
 // newPolicyStore returns a store with clean settings and restores the default
 // policies when the test ends, so tests do not leak retention values.

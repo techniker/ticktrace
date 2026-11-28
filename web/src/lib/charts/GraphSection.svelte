@@ -3,7 +3,8 @@
   // (SNMP) request rate and device refclock offset, plus stability. With
   // `selectable`, a server selector picks the server (default: the first
   // public non-reference server).
-  import { untrack } from 'svelte';
+  import { setContext, untrack } from 'svelte';
+  import { SHOW_SUBJECT } from './context';
   import type { ServerInfo } from '../api';
   import DeltaChart from './DeltaChart.svelte';
   import OffsetChart from './OffsetChart.svelte';
@@ -19,6 +20,8 @@
     selectable = false,
   }: { servers: ServerInfo[]; serverId?: number | null; selectable?: boolean } = $props();
 
+  // svelte-ignore state_referenced_locally
+  setContext(SHOW_SUBJECT, selectable);
   let range = $state<RangeKey>('1h');
   let picked = $state<number | null>(null);
 
@@ -36,14 +39,16 @@
 </script>
 
 <section class="graphs" data-testid="graph-section" aria-labelledby="graphs-h">
-  <div class="head">
+  <div class="section-head">
     <h2 id="graphs-h">Graphs</h2>
     <div class="controls">
       {#if selectable}
-        <label for="graph-server">Server</label>
-        <select id="graph-server" value={id} onchange={(e) => (picked = Number((e.currentTarget as HTMLSelectElement).value))}>
-          {#each servers as s (s.id)}<option value={s.id}>{s.label}{s.is_reference ? ' (reference)' : ''}</option>{/each}
-        </select>
+        <span class="field-inline">
+          <label for="graph-server">Server</label>
+          <select id="graph-server" class="ctl" value={id} onchange={(e) => (picked = Number((e.currentTarget as HTMLSelectElement).value))}>
+            {#each servers as s (s.id)}<option value={s.id}>{s.label}{s.is_reference ? ' (reference)' : ''}</option>{/each}
+          </select>
+        </span>
       {/if}
       <RangeSelector bind:value={range} />
     </div>
@@ -63,57 +68,29 @@
   {:else}
     <p class="muted">No server to show.</p>
   {/if}
-  <p class="muted small">
-    Times in UTC. Aggregated ranges (7d and longer) show per-bucket values, as each caption states.
+  <p class="muted foot">
+    Times in UTC. Aggregated ranges (7d and longer) show per-bucket values, as each chart's notes state.
   </p>
 </section>
 
 <style>
-  .graphs {
-    margin-top: 2rem;
-  }
-  .head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 0.5rem 1rem;
-    border-bottom: 1px solid var(--rule);
-    padding-bottom: 0.4rem;
-    margin-bottom: 0.75rem;
-  }
-  h2 {
-    font-size: 1rem;
-    margin: 0;
-  }
-  .controls {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.5rem 1rem;
-    font-size: 0.85rem;
-  }
-  select {
-    font: inherit;
-    background: var(--surface-2);
-    color: var(--text);
-    border: 1px solid var(--rule);
-  }
   .grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 30rem), 1fr));
-    gap: 1rem;
-    align-items: start;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--sp-4);
+    align-items: stretch;
+  }
+  /* An odd last chart (stability) takes the full width. */
+  .grid > :global(:last-child:nth-child(odd)) {
+    grid-column: 1 / -1;
   }
   @media (max-width: 719.98px) {
     .grid {
       grid-template-columns: minmax(0, 1fr);
     }
   }
-  .muted {
-    color: var(--text-muted);
-  }
-  .small {
-    font-size: 0.8rem;
+  .foot {
+    margin: var(--sp-3) 0 0;
+    font-size: var(--fs-xs);
   }
 </style>

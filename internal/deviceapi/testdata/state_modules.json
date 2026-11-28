@@ -1,0 +1,166 @@
+{
+ "data": {
+  "clk1": {
+   "ioPorts": {
+    "ports": []
+   },
+   "receiver": {
+    "antenna": {
+     "details": [
+      {
+       "boardTemperature": 1.5,
+       "centerFrequency": "1207.50/1575.42 MHz",
+       "delay0": 22400,
+       "delay0Str": "22 ns",
+       "delay1": 28000,
+       "delay1Str": "28 ns",
+       "features0": 4385,
+       "features1": 23,
+       "features2": 0,
+       "flags": 8192,
+       "gain0": 37,
+       "gain1": 37,
+       "isVal": 1,
+       "ivFlags": 118,
+       "outputFrequency": "Direct (Unconverted)",
+       "pktClkRx": 1000,
+       "pktClkTx": 1000,
+       "pktLclRx": 1000,
+       "pktLclTx": 1000,
+       "psVal": 1,
+       "pvFlags": 2,
+       "refExp": -3,
+       "refVal": 0,
+       "referenceLevel": 0.0,
+       "serialNumber": "ANTSERIAL000",
+       "softwareRevision": "1.07",
+       "ssVal": 1,
+       "status": "OK",
+       "supplyCurrent": 28.52,
+       "supplyVoltage": 4.324,
+       "svFlags": 214,
+       "tempExp": 2,
+       "tempVal": 150,
+       "vcc2V5": 2.496,
+       "vcc3V0": 2.994
+      }
+     ],
+     "hasShortCircuit": false,
+     "isConnected": true
+    },
+    "oscillator": {
+     "dacCalibrationValue": -51,
+     "dacFineValue": 584
+    },
+    "position": {
+     "altitude": 100.0,
+     "brief": "Lat.: 50 deg 0 min 0.0000 sec N, Long.: 10 deg 0 min 0.0000 sec E, Alt.: 100m",
+     "cartesian": {
+      "x": 4045042.0,
+      "y": 713243.0,
+      "z": 4862789.0
+     },
+     "ellipsoid": "WGS84",
+     "latitude": {
+      "decimal": 50.0,
+      "degrees": 50,
+      "direction": "N",
+      "minutes": 0,
+      "radian": 0.872665,
+      "seconds": 0.0
+     },
+     "longitude": {
+      "decimal": 10.0,
+      "degrees": 10,
+      "direction": "E",
+      "minutes": 0,
+      "seconds": 0.0
+     }
+    },
+    "satellites": {
+     "mode": 2,
+     "operationMode": "NORMAL OPERATION",
+     "systems": [
+      {
+       "inView": 11,
+       "type": "GPS",
+       "used": 6,
+       "usedIDs": [
+        1,
+        2,
+        8,
+        10,
+        27,
+        32
+       ]
+      },
+      {
+       "inView": 10,
+       "type": "GLONASS",
+       "used": 7,
+       "usedIDs": [
+        5,
+        6,
+        7,
+        12,
+        13,
+        20,
+        21
+       ]
+      },
+      {
+       "inView": 0,
+       "type": "BEIDOU",
+       "used": 0,
+       "usedIDs": []
+      },
+      {
+       "inView": 12,
+       "type": "GALILEO",
+       "used": 7,
+       "usedIDs": [
+        3,
+        8,
+        13,
+        15,
+        21,
+        23,
+        26
+       ]
+      }
+     ],
+     "totalInView": 32,
+     "totalUsed": 21
+    },
+    "time": {
+     "gpsWeekNumber": 2400,
+     "gpsWeekSecond": 100000,
+     "isDaylightSavingTime": false,
+     "isLS59Announced": false,
+     "isLS61Announced": false,
+     "isLocalTime": true,
+     "offsetFromUTC": 3600,
+     "status": 3,
+     "timestamp": "2026-01-01T00:00:00"
+    }
+   },
+   "system": {
+    "firmware": {
+     "fpgaVersionLegacy": "UBX:3.01",
+     "versionLegacy": "1.36"
+    },
+    "hardware": {
+     "modelCode": 150,
+     "modelName": "GNS183",
+     "numChannels": 12,
+     "numProgOutputs": 8,
+     "numSerialPorts": 2,
+     "numStringTypes": 19,
+     "oscillatorType": "OCXO HQ",
+     "serialNumber": "RCVSERIAL001",
+     "ticksPerSecond": 10000000
+    }
+   }
+  }
+ }
+}

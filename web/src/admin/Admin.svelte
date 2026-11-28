@@ -9,7 +9,8 @@
   // opened after signing in.
   import { onMount, tick } from 'svelte';
   import './admin.css';
-  import ThemeToggle from '../lib/ThemeToggle.svelte';
+  import TopBar from '../lib/ui/TopBar.svelte';
+  import EmptyState from '../lib/ui/EmptyState.svelte';
   import { leave, navigate } from '../router.svelte';
   import ForcedChange from './ForcedChange.svelte';
   import Login from './Login.svelte';
@@ -79,27 +80,33 @@
   }
 </script>
 
-<div class="adm" data-testid="admin" data-phase={phase}>
-  <header class="adm-bar">
-    <a class="adm-brand" href="/" data-testid="admin-brand">{siteTitle}<small>admin</small></a>
-    {#if phase === 'ready'}
-      <nav class="adm-nav" aria-label="Admin">
-        {#each pages as p (p.path)}
-          <a href={pagePath(p.path)} aria-current={found?.page === p ? 'page' : undefined}>{p.title}</a>
-        {/each}
-      </nav>
-    {/if}
-    <div class="adm-tools">
+<div class="adm" data-testid="admin" data-phase={phase} class:with-side={phase === 'ready'}>
+  <TopBar
+    brandTestid="admin-brand"
+    navLabel="Admin"
+    collapse={phase === 'ready' ? 'lg' : 'md'}
+    inlineNav={false}
+    links={phase === 'ready' ? pages.map((p) => ({ href: pagePath(p.path), label: p.title, current: found?.page === p })) : []}
+  >
+    {#snippet brand()}{siteTitle}<small class="adm-badge">admin</small>{/snippet}
+    {#snippet tools()}
       {#if phase === 'ready' && session.me}
         <span class="adm-user">Signed in as <b data-testid="admin-user">{session.me.username}</b></span>
         <button class="adm-btn" data-kind="plain" type="button" disabled={busy} onclick={() => leave(() => void signOut())} data-testid="admin-logout">
           Sign out
         </button>
       {/if}
-      <ThemeToggle />
-    </div>
-  </header>
+    {/snippet}
+  </TopBar>
 
+  <div class="adm-body">
+  {#if phase === 'ready'}
+    <nav class="adm-side" aria-label="Admin sections">
+      {#each pages as p (p.path)}
+        <a href={pagePath(p.path)} aria-current={found?.page === p ? 'page' : undefined}>{p.title}</a>
+      {/each}
+    </nav>
+  {/if}
   {#if phase === 'loading'}
     <p class="adm-main adm-muted" role="status">Loading…</p>
   {:else if phase === 'failed'}
@@ -125,9 +132,9 @@
           <Page rest={found.rest} />
         {/key}
       {:else if path !== LOGIN && path !== PASSWORD}
-        <h1>Not found</h1>
-        <p><a href="/admin">Back to the admin start page</a></p>
+        <EmptyState title="Not found" href="/admin" linkText="Back to the admin start page">There is no admin page at this address.</EmptyState>
       {/if}
     </main>
   {/if}
+  </div>
 </div>

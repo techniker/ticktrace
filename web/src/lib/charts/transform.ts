@@ -67,7 +67,7 @@ function table(xs: number[], cols: (number | null)[][], u: (number | null)[], ma
 export function rawOffsetTable(samples: readonly Sample[], intervalS: number): Table {
   const rows = byT(samples, (s) => s.t_ns);
   const xs = rows.map((s) => nsToS(s.t_ns));
-  const step = 1.5 * cadenceS(xs, intervalS);
+  const step = gapStepS(cadenceS(xs, intervalS));
   return table(
     xs,
     [
@@ -123,6 +123,18 @@ export function aggTable(rows: readonly AggPoint[], bucketS: number, intervalS: 
  */
 export function comparisonCadenceS(intervalS: number): number {
   return Math.max(intervalS, EPOCH_S);
+}
+
+/**
+ * Largest spacing of θ samples that still counts as consecutive. A sample is
+ * stamped with the time of its burst's minimum-delay request, so below one
+ * epoch (bursts of 3–4 requests within a few seconds) neighbours can be up to
+ * twice the interval apart without a probe missing; at an epoch or more the
+ * burst spread is small against the interval and 1.5× applies (internal/graph
+ * gapStep).
+ */
+export function gapStepS(cadence: number): number {
+  return cadence < EPOCH_S ? 2 * cadence : 1.5 * cadence;
 }
 
 /** The comparison epoch (s). */

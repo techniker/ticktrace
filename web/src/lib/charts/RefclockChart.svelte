@@ -63,7 +63,9 @@
 
 <ChartBox
   testid="chart-refclock"
-  title="Device refclock offset — {server.label}"
+  title="Device refclock offset"
+  subject={server.label}
+  meta={v ? `${v.table.points} values · ${v.truncated ? '7d' : v.range}` : undefined}
   loading={loader.loading}
   error={loader.error}
   empty={v !== null && v.table.points === 0}

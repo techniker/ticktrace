@@ -1,4 +1,5 @@
 <script lang="ts">
+  import EmptyState from '../../lib/ui/EmptyState.svelte';
   // Servers: the list (/admin/servers), a new one (/admin/servers/new) and
   // one server with its SNMP block, a test and its removal
   // (/admin/servers/<id>).
@@ -9,6 +10,7 @@
   import { navigate } from '../../router.svelte';
   import ServerFields from '../ServerFields.svelte';
   import { errorText, session } from '../session.svelte';
+  import DeviceApiPanel from '../DeviceApiPanel.svelte';
   import SnmpPanel from '../SnmpPanel.svelte';
   import TestNow from '../TestNow.svelte';
 
@@ -124,16 +126,16 @@
     <p class="adm-muted" data-testid="servers-empty">No server yet. Add the first one.</p>
   {:else}
     <div class="adm-table-wrap">
-      <table class="adm-table" data-testid="servers-table">
+      <table class="adm-table" data-stack data-testid="servers-table">
         <thead>
           <tr><th>Label</th><th>Address</th><th>Status</th><th>Public</th><th>Reference</th><th>SNMP</th><th class="num">Interval</th></tr>
         </thead>
         <tbody>
           {#each servers as s (s.id)}
             <tr data-testid="server-row-{s.id}">
-              <td><a href="/admin/servers/{s.id}">{s.label}</a></td>
-              <td>{s.host}:{s.port}</td>
-              <td>
+              <td data-head><a href="/admin/servers/{s.id}">{s.label}</a></td>
+              <td data-label="Address">{s.host}:{s.port}</td>
+              <td data-label="Status">
                 {#if !s.enabled}
                   <span class="adm-tag">not measured</span>
                 {:else if s.state === 'refused'}
@@ -144,10 +146,10 @@
                   <span class="adm-tag" data-kind="ok">{s.state}</span>
                 {/if}
               </td>
-              <td>{s.public ? 'yes' : 'no'}</td>
-              <td>{s.reference ? 'yes' : 'no'}</td>
-              <td>{s.snmp ? (s.snmp.enabled ? `set (v${s.snmp.version})` : `set (v${s.snmp.version}, off)`) : 'not set'}</td>
-              <td class="num">{s.effective_interval_s} s</td>
+              <td data-label="Public">{s.public ? 'yes' : 'no'}</td>
+              <td data-label="Reference">{s.reference ? 'yes' : 'no'}</td>
+              <td data-label="SNMP">{s.snmp ? (s.snmp.enabled ? `set (v${s.snmp.version})` : `set (v${s.snmp.version}, off)`) : 'not set'}</td>
+              <td class="num" data-label="Interval">{s.effective_interval_s} s</td>
             </tr>
           {/each}
         </tbody>
@@ -157,9 +159,23 @@
 {:else if view === 'new'}
   <p class="adm-crumb"><a href="/admin/servers">Servers</a> /</p>
   <h1>Add a server</h1>
-  <section class="adm-panel">
-    <ServerFields server={null} onsaved={created} />
-  </section>
+  <div class="adm-split">
+    <section class="adm-panel">
+      <ServerFields server={null} onsaved={created} />
+    </section>
+    <aside class="adm-aside adm-panel">
+      <h2>Before you add</h2>
+      <p class="adm-muted">
+        The interval sets how often the server is measured: 64 s by default; below 64 s it is measured several times
+        per epoch.
+      </p>
+      <p class="adm-muted">
+        Operator limits (offset, root distance, delay, temperature) mark the server as outside its operator limit when
+        a value leaves them; leave a limit empty for none. The temperature limit needs SNMP.
+      </p>
+      <p class="adm-muted">SNMP and the device API are set up on the server's page once it is saved.</p>
+    </aside>
+  </div>
 {:else if view === 'one'}
   <p class="adm-crumb"><a href="/admin/servers">Servers</a> /</p>
   {#if missing}
@@ -172,7 +188,6 @@
   {:else}
     <div class="adm-head">
       <h1 data-testid="server-title">{server.label}</h1>
-      <span class="adm-muted">{server.host}:{server.port}</span>
     </div>
     <p class="adm-muted" data-testid="server-effective-interval">
       Measured every {server.effective_interval_s} s{server.backoff_mult > 1
@@ -191,32 +206,71 @@
     {/if}
 
     {#key `${server.id}/${formRun}`}
-      <section class="adm-panel" aria-labelledby="srv-h-fields">
-        <h2 id="srv-h-fields">Server</h2>
-        <ServerFields {server} onsaved={saved} onreload={reload} />
-      </section>
+      <div class="adm-split">
+        <div class="adm-maincol">
+          <section class="adm-panel" aria-labelledby="srv-h-fields">
+            <h2 id="srv-h-fields">Server</h2>
+            <ServerFields {server} onsaved={saved} onreload={reload} />
+          </section>
 
-      <section class="adm-panel" aria-labelledby="srv-h-snmp" data-testid="snmp-panel">
-        <h2 id="srv-h-snmp">SNMP</h2>
-        {#key snmpRun}
-          <SnmpPanel {server} onchanged={(s) => ((server = s), (note = null), (notice = null))} onreload={reload} />
-        {/key}
-      </section>
+          <section class="adm-panel" aria-labelledby="srv-h-snmp" data-testid="snmp-panel">
+            <h2 id="srv-h-snmp">SNMP</h2>
+            {#key snmpRun}
+              <SnmpPanel {server} onchanged={(s) => ((server = s), (note = null), (notice = null))} onreload={reload} />
+            {/key}
+          </section>
 
-      <section class="adm-panel" aria-labelledby="srv-h-test">
-        <h2 id="srv-h-test">Test</h2>
-        <TestNow {server} />
-      </section>
-
-      <section class="adm-panel" aria-labelledby="srv-h-delete">
-        <h2 id="srv-h-delete">Delete</h2>
-        <p class="adm-muted">Removes the server with its measurements, comparison data and SNMP data.</p>
-        <div class="adm-actions">
-          <button class="adm-btn" data-kind="danger" type="button" disabled={busy} onclick={() => ((deleting = true), (deleteError = null))} data-testid="server-delete">
-            Delete server
-          </button>
+          <section class="adm-panel" aria-labelledby="srv-h-api" data-testid="api-panel">
+            <h2 id="srv-h-api">Device API (meinbergOS)</h2>
+            <DeviceApiPanel {server} onreload={reload} />
+          </section>
         </div>
-      </section>
+
+        <div class="adm-aside">
+          <section class="adm-panel" aria-labelledby="srv-h-summary">
+            <h2 id="srv-h-summary">Summary</h2>
+            <dl class="adm-facts">
+              <dt>address</dt>
+              <dd>{server.host}:{server.port}</dd>
+              <dt>measured every</dt>
+              <dd>{server.effective_interval_s} s</dd>
+              <dt>status</dt>
+              <dd>
+                {#if !server.enabled}
+                  <span class="adm-tag">not measured</span>
+                {:else if server.state === 'refused'}
+                  <span class="adm-tag" data-kind="bad">refused</span>
+                {:else if server.backoff_mult > 1}
+                  <span class="adm-tag" data-kind="warn">back-off ×{server.backoff_mult}</span>
+                {:else}
+                  <span class="adm-tag" data-kind="ok">{server.state}</span>
+                {/if}
+              </dd>
+              <dt>public</dt>
+              <dd>{server.public ? 'yes' : 'no'}{server.public ? '' : ' (not on the dashboard)'}</dd>
+              {#if server.public}
+                <dt>public page</dt>
+                <dd><a href="/server/{server.id}">/server/{server.id}</a></dd>
+              {/if}
+            </dl>
+          </section>
+
+          <section class="adm-panel" aria-labelledby="srv-h-test">
+            <h2 id="srv-h-test">Test</h2>
+            <TestNow {server} />
+          </section>
+
+          <section class="adm-panel" aria-labelledby="srv-h-delete">
+            <h2 id="srv-h-delete">Delete</h2>
+            <p class="adm-muted">Removes the server with its measurements, comparison data and SNMP data.</p>
+            <div class="adm-actions">
+              <button class="adm-btn" data-kind="danger" type="button" disabled={busy} onclick={() => ((deleting = true), (deleteError = null))} data-testid="server-delete">
+                Delete server
+              </button>
+            </div>
+          </section>
+        </div>
+      </div>
     {/key}
 
     <Confirm
@@ -233,6 +287,5 @@
     </Confirm>
   {/if}
 {:else}
-  <h1>Not found</h1>
-  <p><a href="/admin/servers">Back to the servers</a></p>
+  <EmptyState title="Not found" href="/admin/servers" linkText="Back to the servers">There is no such servers page.</EmptyState>
 {/if}

@@ -67,6 +67,12 @@ func TestNewRejectsBadKeyLength(t *testing.T) {
 
 func TestAAD(t *testing.T) {
 	assert.Equal(t, []byte("ticktrace/snmp_target/7/priv_key"), secret.AAD(7, "priv_key"))
+	assert.Equal(t, []byte("ticktrace/device_api_target/7/password"), secret.AADFor("device_api_target", 7, "password"))
+	// A value sealed for one table does not open as another's.
+	b := newBox(t, 3)
+	blob := b.Seal([]byte("pw"), secret.AADFor("device_api_target", 7, "password"))
+	_, err := b.Open(blob, secret.AAD(7, "password"))
+	assert.ErrorIs(t, err, secret.ErrUndecryptable)
 }
 
 func TestParseKey(t *testing.T) {

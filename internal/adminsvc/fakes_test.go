@@ -43,6 +43,7 @@ type fakeStore struct {
 	nextID   int64
 	servers  map[int64]store.Server
 	targets  map[int64]store.SNMPTarget
+	apis     map[int64]store.DeviceAPITarget
 	settings map[string]string
 	links    []store.Link
 	texts    []store.Text
@@ -64,6 +65,7 @@ type fakeStore struct {
 func newFakeStore() *fakeStore {
 	f := &fakeStore{
 		servers: map[int64]store.Server{}, targets: map[int64]store.SNMPTarget{}, settings: map[string]string{},
+		apis:  map[int64]store.DeviceAPITarget{},
 		users: map[int64]store.AdminUserSummary{}, phc: map[int64]string{}, applied: map[store.Series]time.Duration{},
 		retSet: map[store.Series]store.RetentionSetting{},
 	}
@@ -74,6 +76,45 @@ func newFakeStore() *fakeStore {
 }
 
 func (f *fakeStore) id() int64 { f.nextID++; return f.nextID }
+
+// --- device API ---
+
+func (f *fakeStore) GetDeviceAPITarget(_ context.Context, id int64) (store.DeviceAPITarget, bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	t, ok := f.apis[id]
+	return t, ok, nil
+}
+
+func (f *fakeStore) ModifyDeviceAPITarget(_ context.Context, id int64, fn func(store.Server, *store.DeviceAPITarget) (store.DeviceAPITarget, error)) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	sv, ok := f.servers[id]
+	if !ok {
+		return pgx.ErrNoRows
+	}
+	var prev *store.DeviceAPITarget
+	if old, ok := f.apis[id]; ok {
+		prev = &old
+	}
+	t, err := fn(sv, prev)
+	if err != nil {
+		return err
+	}
+	t.ServerID = id
+	f.apis[id] = t
+	return nil
+}
+
+func (f *fakeStore) RemoveDeviceAPITarget(_ context.Context, id int64) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if _, ok := f.apis[id]; !ok {
+		return pgx.ErrNoRows
+	}
+	delete(f.apis, id)
+	return nil
+}
 
 // --- servers ---
 

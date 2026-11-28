@@ -33,13 +33,15 @@
 
 <ChartBox
   testid="chart-delta"
-  title="Δ — {server.label}"
+  title="Δ"
+  subject={server.label}
+  meta={v && !isRef ? `${points} ${v.source.kind === 'raw' ? 'values' : 'buckets'} · ${v.range}` : undefined}
   loading={loader.loading}
   error={loader.error}
   empty={v !== null && !isRef && points === 0}
 >
   {#if isRef}
-    <p class="muted small">No Δ: this is the reference server, the base of the comparison.</p>
+    <p class="muted small ref-note">No Δ: this is the reference server, the base of the comparison.</p>
   {:else if v && points > 0}
     <BandChart
       groups={v.groups}
@@ -72,6 +74,9 @@
     color: var(--text-muted);
   }
   .small {
-    font-size: 0.85rem;
+    font-size: var(--fs-sm);
+  }
+  .ref-note {
+    margin: var(--sp-2) 0;
   }
 </style>

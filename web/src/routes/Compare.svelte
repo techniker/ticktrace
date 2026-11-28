@@ -109,25 +109,32 @@
   const rows = $derived(matrix.value && servers ? matrixRows(matrix.value.m, servers) : []);
 </script>
 
-<h1>Compare</h1>
-<div class="head">
-  <p class="muted">All public servers as Δ against the comparison base, and how their Δ series correlate.</p>
-  <RangeSelector bind:value={range} />
-</div>
-{#if serversError}<p class="warn">{serversError}</p>{/if}
+<header class="page-head">
+  <div>
+    <h1>Compare</h1>
+    <p class="meta">All public servers as Δ against the comparison base, and how their Δ series correlate.</p>
+  </div>
+  <div class="aside"><RangeSelector bind:value={range} /></div>
+</header>
+{#if serversError}<p class="note" data-kind="warn">{serversError}</p>{/if}
 
 <ChartBox
   testid="chart-overlay"
   title="Δ of all servers"
+  meta={ov && points > 0 ? `${points} values · ${ov.first.range}` : undefined}
   loading={overlay.loading}
   error={overlay.error}
   empty={ov !== null && points === 0}
 >
+  {#snippet actions()}
+    {#if ov && points > 0}
+      <label class="toggle-chip">
+        <input type="checkbox" bind:checked={bands} data-testid="bands-toggle" />
+        {ov.first.source.kind === 'raw' ? 'Δ ± u bands' : 'min–max bands'}
+      </label>
+    {/if}
+  {/snippet}
   {#if ov && points > 0}
-    <label class="bands-toggle">
-      <input type="checkbox" bind:checked={bands} data-testid="bands-toggle" />
-      {ov.first.source.kind === 'raw' ? 'show Δ ± u bands' : 'show min–max bands'}
-    </label>
     <BandChart
       groups={shown}
       sym="Δ"
@@ -156,97 +163,104 @@
   {/snippet}
 </ChartBox>
 
-<section class="matrix-box" aria-labelledby="matrix-h">
-  <h2 id="matrix-h">Correlation of Δ</h2>
-  {#if matrix.error}<p class="warn small">{matrix.error}</p>{/if}
-  {#if matrix.value}
-    <div class="scroll">
-      <table data-testid="matrix">
-        <thead>
-          <tr>
-            <th scope="col"><span class="sr">server</span></th>
-            {#each rows as r (r.id)}<th scope="col">{r.label}</th>{/each}
-          </tr>
-        </thead>
-        <tbody>
-          {#each rows as r (r.id)}
+<div class="lower">
+  <section class="panel matrix-box" aria-labelledby="matrix-h">
+    <div class="panel-head"><div class="title"><h2 id="matrix-h">Correlation of Δ</h2>
+      {#if matrix.value}<span class="meta">Pearson r · N pairs</span>{/if}</div></div>
+    {#if matrix.error}<p class="note" data-kind="warn">{matrix.error}</p>{/if}
+    {#if matrix.value}
+      <div class="scroll-x">
+        <table data-testid="matrix">
+          <thead>
             <tr>
-              <th scope="row">{r.label}</th>
-              {#each r.cells as c (c.id)}
-                <td data-testid="cell-{r.id}-{c.id}" class:na={c.r === 'n/a'}>
-                  <span class="r">{c.r}</span>
-                  <span class="n">N = {c.n}</span>
-                </td>
-              {/each}
+              <th scope="col"><span class="sr-only">server</span></th>
+              {#each rows as r (r.id)}<th scope="col">{r.label}</th>{/each}
             </tr>
-          {/each}
-        </tbody>
-      </table>
-    </div>
-    <p class="muted small" data-testid="matrix-note">
-      Pearson r of the Δ series ({matrix.value.m.mode === 'ensemble'
-        ? 'vs ensemble median; every server has a Δ'
-        : 'vs reference server; the reference has no Δ of its own and is left out'}) over the epochs in which both servers
-      have a Δ; N is the number of such pairs. n/a: fewer than 10 pairs, or a constant
-      series. The diagonal is each server with itself (N = its Δ count).
-      {#if matrix.value.truncated}Window: last 7 days only (the matrix uses raw Δ, kept for 7-day requests at most).{:else}Window:
-        {RANGE_NAME[matrix.value.range]}.{/if}
-    </p>
-  {:else if matrix.loading}
-    <p class="muted small">Loading…</p>
-  {/if}
-</section>
+          </thead>
+          <tbody>
+            {#each rows as r (r.id)}
+              <tr>
+                <th scope="row">{r.label}</th>
+                {#each r.cells as c (c.id)}
+                  <td data-testid="cell-{r.id}-{c.id}" class:na={c.r === 'n/a'} class:diag={c.id === r.id}>
+                    <span class="r">{c.r}</span>
+                    <span class="n">N = {c.n}</span>
+                  </td>
+                {/each}
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      </div>
+    {:else if matrix.loading}
+      <p class="muted small">Loading…</p>
+    {/if}
+  </section>
+
+  <section class="panel" aria-labelledby="read-h">
+    <div class="panel-head"><div class="title"><h2 id="read-h">How to read this</h2></div></div>
+    {#if matrix.value}
+      <p class="read" data-testid="matrix-note">
+        Pearson r of the Δ series ({matrix.value.m.mode === 'ensemble'
+          ? 'vs ensemble median; every server has a Δ'
+          : 'vs reference server; the reference has no Δ of its own and is left out'}) over the epochs in which both servers
+        have a Δ; N is the number of such pairs. n/a: fewer than 10 pairs, or a constant
+        series. The diagonal is each server with itself (N = its Δ count).
+        {#if matrix.value.truncated}Window: last 7 days only (the matrix uses raw Δ, kept for 7-day requests at most).{:else}Window:
+          {RANGE_NAME[matrix.value.range]}.{/if}
+      </p>
+    {:else}
+      <p class="muted small">r near +1: the two servers' Δ move together (a shared cause, such as the base); near 0: independent.</p>
+    {/if}
+  </section>
+</div>
 
 <style>
-  .bands-toggle {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.4rem;
-    font-size: 0.85rem;
-    color: var(--text-muted);
-    margin-bottom: 0.5rem;
+  .lower {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--sp-4);
+    margin-top: var(--sp-4);
+    align-items: stretch;
   }
-  h1 {
-    font-size: 1.2rem;
-    margin: 0 0 0.5rem;
-  }
-  h2 {
-    font-size: 1rem;
-    margin: 0 0 0.5rem;
-  }
-  .head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.5rem 1rem;
-    margin-bottom: 1rem;
-  }
-  .head p {
-    margin: 0;
-  }
-  .matrix-box {
-    margin-top: 1.5rem;
-    border: 1px solid var(--rule);
-    background: var(--surface);
-    padding: 0.75rem;
-  }
-  .scroll {
-    overflow-x: auto;
+  @media (min-width: 1100px) {
+    .lower {
+      grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    }
   }
   table {
-    border-collapse: collapse;
-    font-size: 0.85rem;
+    margin-inline: auto;
+    border-collapse: separate;
+    border-spacing: 0;
+    border-top: 1px solid var(--rule);
+    border-left: 1px solid var(--rule);
+    border-radius: var(--radius-sm);
+    font-size: var(--fs-sm);
   }
   th,
   td {
-    border: 1px solid var(--rule);
-    padding: 0.35rem 0.6rem;
+    min-width: 6rem;
+    padding: var(--sp-2) var(--sp-3);
+    border-bottom: 1px solid var(--rule);
+    border-right: 1px solid var(--rule);
     text-align: right;
     white-space: nowrap;
   }
+  thead th {
+    color: var(--text-muted);
+    font-weight: 400;
+  }
   th[scope='row'] {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background: var(--surface);
     text-align: left;
+    font-weight: 400;
+    color: var(--text-muted);
+  }
+  td.diag {
+    background: var(--surface-2);
   }
   td .r {
     display: block;
@@ -255,26 +269,19 @@
   td .n {
     display: block;
     color: var(--text-muted);
-    font-size: 0.8em;
+    font-size: var(--fs-xs);
   }
   td.na .r {
     color: var(--text-muted);
     font-weight: normal;
   }
-  .sr {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip: rect(0 0 0 0);
-  }
-  .muted {
+  .read {
+    margin: 0;
     color: var(--text-muted);
-  }
-  .warn {
-    color: var(--warn);
+    font-size: var(--fs-sm);
+    line-height: 1.6;
   }
   .small {
-    font-size: 0.8rem;
+    font-size: var(--fs-sm);
   }
 </style>

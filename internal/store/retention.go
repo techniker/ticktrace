@@ -25,9 +25,14 @@ const (
 	SeriesSNMPMetric Series = "snmp_metric"
 	SeriesSNMPState  Series = "snmp_state"
 	SeriesNTPReqRate Series = "ntp_req_rate"
-	SeriesAgg1m      Series = "agg_1m"
-	SeriesAgg1h      Series = "agg_1h"
-	SeriesAuditLog   Series = "audit_log"
+	// SeriesDeviceAPIMetric is the numeric series of the meinbergOS API.
+	SeriesDeviceAPIMetric Series = "device_api_metric"
+	// SeriesGNSSObs is the per-satellite observations of the signal
+	// environment analysis (polls and the unit's sky history).
+	SeriesGNSSObs  Series = "gnss_obs"
+	SeriesAgg1m    Series = "agg_1m"
+	SeriesAgg1h    Series = "agg_1h"
+	SeriesAuditLog Series = "audit_log"
 )
 
 const (
@@ -44,41 +49,45 @@ const (
 // DefaultRetention holds the retention period of every series. The zero value
 // means forever: the series has no retention policy.
 var DefaultRetention = map[Series]time.Duration{
-	SeriesNTPRequest: 7 * retentionDay,
-	SeriesNTPSample:  90 * retentionDay,
-	SeriesNTPCycle:   90 * retentionDay,
-	SeriesComparison: 90 * retentionDay,
-	SeriesHostClock:  90 * retentionDay,
-	SeriesSNMPPoll:   90 * retentionDay,
-	SeriesSNMPMetric: 90 * retentionDay,
-	SeriesSNMPState:  90 * retentionDay,
-	SeriesNTPReqRate: 90 * retentionDay,
-	SeriesAgg1m:      365 * retentionDay,
-	SeriesAgg1h:      0,
-	SeriesAuditLog:   365 * retentionDay,
+	SeriesNTPRequest:      7 * retentionDay,
+	SeriesNTPSample:       90 * retentionDay,
+	SeriesNTPCycle:        90 * retentionDay,
+	SeriesComparison:      90 * retentionDay,
+	SeriesHostClock:       90 * retentionDay,
+	SeriesSNMPPoll:        90 * retentionDay,
+	SeriesSNMPMetric:      90 * retentionDay,
+	SeriesSNMPState:       90 * retentionDay,
+	SeriesNTPReqRate:      90 * retentionDay,
+	SeriesDeviceAPIMetric: 90 * retentionDay,
+	SeriesGNSSObs:         90 * retentionDay,
+	SeriesAgg1m:           365 * retentionDay,
+	SeriesAgg1h:           0,
+	SeriesAuditLog:        365 * retentionDay,
 }
 
 // seriesRelations maps a series to the relations (tables or continuous
 // aggregates) its policy applies to. Only these fixed names reach SQL text.
 var seriesRelations = map[Series][]string{
-	SeriesNTPRequest: {"ntp_request"},
-	SeriesNTPSample:  {"ntp_sample"},
-	SeriesNTPCycle:   {"ntp_cycle"},
-	SeriesComparison: {"comparison"},
-	SeriesHostClock:  {"host_clock"},
-	SeriesSNMPPoll:   {"snmp_poll"},
-	SeriesSNMPMetric: {"snmp_metric"},
-	SeriesSNMPState:  {"snmp_state"},
-	SeriesNTPReqRate: {"ntp_req_rate"},
-	SeriesAgg1m:      {"ntp_sample_1m", "comparison_1m"},
-	SeriesAgg1h:      {"ntp_sample_1h", "comparison_1h"},
-	SeriesAuditLog:   {"audit_log"},
+	SeriesNTPRequest:      {"ntp_request"},
+	SeriesNTPSample:       {"ntp_sample"},
+	SeriesNTPCycle:        {"ntp_cycle"},
+	SeriesComparison:      {"comparison"},
+	SeriesHostClock:       {"host_clock"},
+	SeriesSNMPPoll:        {"snmp_poll"},
+	SeriesSNMPMetric:      {"snmp_metric"},
+	SeriesSNMPState:       {"snmp_state"},
+	SeriesNTPReqRate:      {"ntp_req_rate"},
+	SeriesDeviceAPIMetric: {"device_api_metric"},
+	SeriesGNSSObs:         {"gnss_obs"},
+	SeriesAgg1m:           {"ntp_sample_1m", "comparison_1m"},
+	SeriesAgg1h:           {"ntp_sample_1h", "comparison_1h"},
+	SeriesAuditLog:        {"audit_log"},
 }
 
 // seriesOrder fixes the iteration order, so applying policies is deterministic.
 var seriesOrder = []Series{SeriesNTPRequest, SeriesNTPSample, SeriesNTPCycle, SeriesComparison,
 	SeriesHostClock, SeriesSNMPPoll, SeriesSNMPMetric, SeriesSNMPState, SeriesNTPReqRate,
-	SeriesAgg1m, SeriesAgg1h, SeriesAuditLog}
+	SeriesDeviceAPIMetric, SeriesGNSSObs, SeriesAgg1m, SeriesAgg1h, SeriesAuditLog}
 
 // compressionSettings is the per-hypertable compression configuration:
 // segmentby groups rows of one series, orderby sorts inside a segment.
@@ -91,10 +100,12 @@ var seriesOrder = []Series{SeriesNTPRequest, SeriesNTPSample, SeriesNTPCycle, Se
 //   - ntp_cycle, UNIQUE (server_id, epoch, t): orderby adds epoch before t.
 //   - comparison, UNIQUE (server_id, mode, epoch, t): mode joins segmentby
 //     (there are exactly two values), orderby adds epoch before t.
-//   - snmp_metric and snmp_state: queries and the existing series indexes are
+//   - snmp_metric, snmp_state and device_api_metric: queries and the existing series indexes are
 //     by (server_id, key, idx), so these three are segmentby; one segment is
 //     one metric series and compresses very well.
 //   - ntp_request, snmp_poll, ntp_req_rate: segmentby server_id.
+//   - gnss_obs, UNIQUE (server_id, t, system, sv): segmentby server_id,
+//     orderby t, system and sv (the analysis reads time ranges of a server).
 //   - host_clock has no server_id (one row stream of the monitor host): no
 //     segmentby.
 //   - audit_log is read newest first across all actors: no segmentby.
@@ -108,6 +119,8 @@ var compressionSettings = []struct{ table, segmentBy, orderBy string }{
 	{"snmp_metric", "server_id, key, idx", "t DESC"},
 	{"snmp_state", "server_id, key, idx", "t DESC"},
 	{"ntp_req_rate", "server_id", "t DESC"},
+	{"device_api_metric", "server_id, key, idx", "t DESC"},
+	{"gnss_obs", "server_id", "t DESC, system, sv"},
 	{"audit_log", "", "t DESC"},
 }
 

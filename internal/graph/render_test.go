@@ -884,3 +884,39 @@ func TestJoinRuns(t *testing.T) {
 		t.Errorf("missing = %d, want 3", missing)
 	}
 }
+
+// Below one epoch a sample may sit up to twice the interval from its
+// neighbour (burst spread); at an epoch or more 1.5× applies.
+func TestGapStep(t *testing.T) {
+	for _, c := range []struct{ cadence, want float64 }{{8, 16}, {16, 32}, {32, 64}, {64, 96}, {128, 192}} {
+		if got := gapStep(c.cadence); got != c.want {
+			t.Errorf("gapStep(%v) = %v, want %v", c.cadence, got, c.want)
+		}
+	}
+}
+
+// The footer names the device API when a temperature or satellites graph
+// draws its series.
+func TestDeviceSourceNotes(t *testing.T) {
+	r := testRenderer()
+	win := Window{FromNs: 0, ToNs: int64(time.Hour)}
+	pts := []MetricPoint{{TNs: int64(time.Minute), V: 1.5}}
+	for _, tc := range []struct {
+		data Data
+		want string
+	}{
+		{TemperatureData{Series: []MetricSeries{{Label: "a", Points: pts, IntervalS: 60}}}, "reported over SNMP, in °C"},
+		{TemperatureData{Series: []MetricSeries{{Label: "a antenna", Points: pts, IntervalS: 60}}, Source: SourceAPI}, "REST API (meinbergOS)"},
+		{TemperatureData{Series: []MetricSeries{{Label: "a", Points: pts, IntervalS: 60}}, Source: SourceMixed}, "lines named \"antenna\""},
+		{SatellitesData{Series: []SatSeries{{Label: "a", Good: pts, InView: pts, IntervalS: 60}}}, "receiver over SNMP"},
+		{SatellitesData{Series: []SatSeries{{Label: "a", Good: pts, InView: pts, IntervalS: 60}}, Source: SourceAPI}, "device's REST API"},
+	} {
+		c, err := r.build(Definition{Type: tc.data.graphType(), Range: "1h"}, win, tc.data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Join(c.notes, " "); !strings.Contains(got, tc.want) {
+			t.Errorf("%T %v: notes %q lack %q", tc.data, tc.data, got, tc.want)
+		}
+	}
+}

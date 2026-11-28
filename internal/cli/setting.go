@@ -5,12 +5,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strconv"
 	"strings"
 	"text/tabwriter"
 	"time"
 
 	"sixtopia.net/ticktrace/internal/adminval"
 	"sixtopia.net/ticktrace/internal/dashcfg"
+	"sixtopia.net/ticktrace/internal/gnssenv"
 	"sixtopia.net/ticktrace/internal/store"
 )
 
@@ -37,7 +39,7 @@ var retentionSeries = []store.Series{
 	store.SeriesNTPRequest, store.SeriesNTPSample, store.SeriesNTPCycle,
 	store.SeriesComparison, store.SeriesHostClock, store.SeriesSNMPPoll,
 	store.SeriesSNMPMetric, store.SeriesSNMPState, store.SeriesNTPReqRate,
-	store.SeriesAgg1m, store.SeriesAgg1h, store.SeriesAuditLog,
+	store.SeriesDeviceAPIMetric, store.SeriesGNSSObs, store.SeriesAgg1m, store.SeriesAgg1h, store.SeriesAuditLog,
 }
 
 // RunSetting executes `ticktrace setting <args...>`: get or set
@@ -48,8 +50,9 @@ var retentionSeries = []store.Series{
 // dashboard.set, as in the admin area).
 func RunSetting(ctx context.Context, st SettingStore, au Audit, args []string, out io.Writer) error {
 	usage := "usage: ticktrace setting <get|set> <key> [value]\n  keys: comparison_mode (reference|ensemble), " +
-		strings.Join(dashcfg.Keys, ", ")
-	if len(args) < 2 || (args[1] != comparisonModeKey && !dashcfg.IsKey(args[1])) {
+		gnssenv.BaselineDaysKey + " (signal environment baseline window, " + strconv.Itoa(gnssenv.MinBaselineDays) + "-" +
+		strconv.Itoa(gnssenv.MaxBaselineDays) + " days), " + strings.Join(dashcfg.Keys, ", ")
+	if len(args) < 2 || (args[1] != comparisonModeKey && args[1] != gnssenv.BaselineDaysKey && !dashcfg.IsKey(args[1])) {
 		return errors.New(usage)
 	}
 	key := args[1]
@@ -76,8 +79,11 @@ func RunSetting(ctx context.Context, st SettingStore, au Audit, args []string, o
 			return err
 		}
 		action, object := "dashboard.set", "settings:dashboard"
-		if key == comparisonModeKey {
+		switch key {
+		case comparisonModeKey:
 			action, object = "comparison.set", "settings:"+comparisonModeKey
+		case gnssenv.BaselineDaysKey:
+			action, object = "signal_env.set", "settings:"+gnssenv.BaselineDaysKey
 		}
 		err = au.run(ctx, action, object, func() (change, error) {
 			old, ok, err := st.Setting(ctx, key)
@@ -106,6 +112,9 @@ func defaultSetting(key string) string {
 	if key == comparisonModeKey {
 		return defaultComparisonMode
 	}
+	if key == gnssenv.BaselineDaysKey {
+		return strconv.Itoa(gnssenv.DefaultBaselineDays)
+	}
 	return dashcfg.Defaults[key]
 }
 
@@ -118,6 +127,13 @@ func normalizeSetting(ctx context.Context, st SettingStore, key, value string) (
 			return "", fmt.Errorf("invalid %s %q (want reference or ensemble)", key, value)
 		}
 		return value, nil
+	}
+	if key == gnssenv.BaselineDaysKey {
+		d, err := gnssenv.ValidBaselineDays(value)
+		if err != nil {
+			return "", fmt.Errorf("invalid %s %q: %w", key, value, err)
+		}
+		return strconv.Itoa(d), nil
 	}
 	out, err := dashcfg.ValidateUpdate(map[string]string{key: value}, func(k string) (string, bool, error) {
 		return st.Setting(ctx, k)

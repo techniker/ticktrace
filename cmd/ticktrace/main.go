@@ -23,6 +23,8 @@ import (
 	"sixtopia.net/ticktrace/internal/collector"
 	"sixtopia.net/ticktrace/internal/comparer"
 	"sixtopia.net/ticktrace/internal/config"
+	"sixtopia.net/ticktrace/internal/deviceapi"
+	"sixtopia.net/ticktrace/internal/gnssenv"
 	"sixtopia.net/ticktrace/internal/graphsvc"
 	"sixtopia.net/ticktrace/internal/httpsec"
 	"sixtopia.net/ticktrace/internal/netmode"
@@ -92,7 +94,7 @@ func main() {
 
 func run(args []string) int {
 	if len(args) == 0 {
-		fmt.Fprintln(os.Stderr, "usage: ticktrace <serve|server|snmp|setting|link|text|graph|retention|admin|healthcheck|version>")
+		fmt.Fprintln(os.Stderr, "usage: ticktrace <serve|server|snmp|api|setting|link|text|graph|retention|admin|healthcheck|version>")
 		return 2
 	}
 	switch args[0] {
@@ -102,6 +104,8 @@ func run(args []string) int {
 		return serverCmd(args[1:])
 	case "snmp":
 		return snmpCmd(args[1:])
+	case "api":
+		return apiCmd(args[1:])
 	case "setting":
 		return withStore(func(ctx context.Context, st *store.Store) error {
 			return cli.RunSetting(ctx, st, cliAudit(st), args[1:], os.Stdout)
@@ -203,6 +207,7 @@ func newAdminAPI(cfg config.Config, st *store.Store, box *secret.Box, hasher *au
 		PublicOrigin: cfg.PublicOrigin,
 		Prober:       adminsvc.BurstProber{Transport: ntp.NewTransport()},
 		Poller:       snmppoll.New(snmppoll.Deps{Store: st, Box: box, Log: log}),
+		APIPoller:    deviceapi.New(deviceapi.Deps{Store: st, Box: box, Log: log}),
 		NetworkMode:  networkMode,
 		Interface:    iface,
 		GraphPreview: preview,
@@ -305,6 +310,32 @@ func snmpCmd(args []string) int {
 	return 0
 }
 
+func apiCmd(args []string) int {
+	cfg, err := config.FromEnv(os.Getenv)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "ticktrace:", err)
+		return 1
+	}
+	box, err := secret.New(cfg.SecretKey)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "ticktrace:", err)
+		return 1
+	}
+	ctx := context.Background()
+	st, err := store.Open(ctx, cfg.DBURL, store.WithMaxConns(cfg.DBMaxConns))
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "ticktrace: open store:", err)
+		return 1
+	}
+	defer st.Close()
+	svc := adminsvc.NewDeviceAPI(st, box, deviceapi.New(deviceapi.Deps{Store: st, Box: box}))
+	if err := cli.RunAPI(ctx, cli.APIDeps{Store: st, Service: svc, Audit: cliAudit(st)}, args, os.Stdin, os.Stdout); err != nil {
+		fmt.Fprintln(os.Stderr, "ticktrace:", err)
+		return 1
+	}
+	return 0
+}
+
 func serve() int {
 	log := slog.New(slog.NewJSONHandler(os.Stderr, nil))
 	cfg, err := config.FromEnv(os.Getenv)
@@ -361,9 +392,15 @@ func serve() int {
 	// The SNMP poller shares only the store with the collector, so SNMP
 	// never delays NTP probing.
 	poller := snmppoll.New(snmppoll.Deps{Store: st, Box: box, Log: log})
+	// The device API poller (meinbergOS REST) likewise shares only the
+	// store; its errors never change a server's NTP status.
+	apiPoller := deviceapi.New(deviceapi.Deps{Store: st, Box: box, Log: log})
 	// The comparer likewise shares only the store: it recomputes the
 	// comparisons of recent epochs from stored samples.
 	cmp := comparer.New(comparer.Deps{Store: st, Log: log})
+	// The signal environment analysis likewise shares only the store: it
+	// indexes the satellites the device API poller stored.
+	gnss := gnssenv.NewRunner(st, nil, log)
 	// The status evaluator also shares only the store: once per epoch,
 	// after the comparer, it records server status changes.
 	statusEval := status.New(status.Deps{Store: st, Log: log})
@@ -458,7 +495,9 @@ func serve() int {
 		adminAPI.RunSweeper(ctx, admin.SweepInterval)
 	}()
 	pollDone := monitor(func() { poller.Run(ctx) })
+	apiDone := monitor(func() { apiPoller.Run(ctx) })
 	cmpDone := monitor(func() { cmp.Run(ctx) })
+	gnssDone := monitor(func() { gnss.Run(ctx) })
 	evalDone := monitor(func() { statusEval.Run(ctx) })
 	httpErr := make(chan error, 1)
 	go func() { httpErr <- srv.Serve(ln) }()
@@ -485,7 +524,9 @@ func serve() int {
 	<-collDone
 	<-policyDone
 	<-pollDone
+	<-apiDone
 	<-cmpDone
+	<-gnssDone
 	<-evalDone
 	<-sweepDone
 	return code

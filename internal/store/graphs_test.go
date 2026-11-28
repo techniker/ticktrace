@@ -237,7 +237,7 @@ func TestMigrationsContiguous(t *testing.T) {
 		require.NoError(t, err, name)
 		got = append(got, n)
 	}
-	require.GreaterOrEqual(t, len(got), 13)
+	require.GreaterOrEqual(t, len(got), 14)
 	for i, n := range got {
 		require.Equal(t, i+1, n, "migration %d", i+1)
 	}

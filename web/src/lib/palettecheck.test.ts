@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SERIES, TOKENS } from './palette';
+import { SEQUENTIAL, SERIES, TOKENS } from './palette';
 import {
   CORE_SERIES,
   CVD_FULL_MIN_DE00,
@@ -12,13 +12,22 @@ import {
 import css from '../theme.css?raw';
 import { VISIONS, minPairwise } from './colour.ts';
 
-const real = { series: SERIES, tokens: TOKENS };
+const real = { series: SERIES, tokens: TOKENS, sequential: SEQUENTIAL };
 
 describe('checkPalette', () => {
   it('passes the shipped palette and theme.css', () => {
     const r = checkPalette(real, css);
     expect(r.failures).toEqual([]);
     expect(r.ok).toBe(true);
+  });
+
+  it('fails a sequential palette out of lightness order or with too close steps', () => {
+    const r = checkPalette({ ...real, sequential: { ...SEQUENTIAL, light: ['#f4e3c1', '#d9572b', '#f1a85f', '#4f0d4a'] } }, css);
+    expect(r.failures.join('\n')).toMatch(/light sequential #d9572b → #f1a85f breaks the lightness order under normal/);
+    const r2 = checkPalette({ ...real, sequential: { ...SEQUENTIAL, dark: ['#3a2d4f', '#3d2f52', '#c4466a', '#f9dd8a'] } }, css);
+    expect(r2.failures.join('\n')).toMatch(/dark sequential #3a2d4f and #3d2f52 are ΔE00 [\d.]+ apart/);
+    const r3 = checkPalette({ ...real, sequential: { ...SEQUENTIAL, light: ['#f4e3c1', '#f1a85f', '#f0c0a0'] } }, css);
+    expect(r3.failures.join('\n')).toMatch(/light sequential #f0c0a0 is [\d.]+:1/);
   });
 
   it('uses the documented ΔE00 thresholds', () => {

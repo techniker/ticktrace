@@ -15,7 +15,7 @@ const LABELS: Record<string, string> = {
 };
 
 test.describe('server cards', () => {
-  test('server 1 shows the compact card fields, device chips and, expanded, the Meinberg block', async ({ page }) => {
+  test('server 1 shows the compact card fields, device chips and, expanded, the key device facts', async ({ page }) => {
     await page.goto('/');
     const card = page.getByTestId('card-1');
     await expect(card).toBeVisible();
@@ -28,12 +28,12 @@ test.describe('server cards', () => {
     await expect(card.getByTestId('theta')).toHaveText('+120 ± 610 µs');
     await expect(card.getByTestId('delay')).toHaveText('1.20 ms');
     await expect(card.getByTestId('rootdist')).toHaveText('15.3 µs');
-    await expect(card.getByTestId('li')).toHaveText('0 (no warning)');
+    // LI is on the card only when it warns (the server page always shows it).
+    await expect(card.getByTestId('li')).toHaveCount(0);
     await expect(card.getByTestId('stratum')).toHaveText('1');
     await expect(card.getByTestId('refid')).toHaveText('GPS — Global Position System');
-    await expect(card.getByTestId('last-seen')).toHaveText(
-      /^\d+ (s|min) ago · \d{4}-\d\d-\d\d \d\d:\d\d:\d\d UTC$/,
-    );
+    // Relative in the card head; the full UTC time is in the title.
+    await expect(card.getByTestId('last-seen')).toHaveText(/^\d+ (s|min) ago$/);
     // Δ = 173456 ns ± 1 ms shows as 0.2 ms; u padded by 26.544 µs → 1.1 ms.
     await expect(card.getByTestId('delta')).toHaveText('Δ +0.2 ± 1.1 ms');
     await expect(card.getByTestId('delta-mode')).toHaveText('vs reference server');
@@ -49,13 +49,15 @@ test.describe('server cards', () => {
     await expect(snmp.getByTestId('rc-sats')).toHaveText('sats 9/12');
     await expect(snmp.getByTestId('ntp-state')).toHaveText('NTP synchronized');
     await expect(snmp.getByTestId('refclock-offset')).toHaveText('−3 µs');
-    await expect(snmp.getByTestId('clients')).toHaveText('42');
     await expect(snmp.getByTestId('reqrate')).toHaveText(/^1\d(\.\d+)? req\/s$/);
     await expect(snmp.getByTestId('alarm-count')).toHaveText('1 alarm');
-    // The full block is collapsed until opened.
+    // At most three metric chips: the rest is in the device section, and a "+1" chip leads to the server page.
+    await expect(snmp.getByRole('link', { name: '+1' })).toHaveAttribute('href', '/server/1');
+    // The device section is collapsed until opened.
     await expect(snmp.getByTestId('temp')).toBeHidden();
-    await expect(snmp.getByTestId('spark-reqrate')).toHaveCount(0);
+    await expect(snmp.getByTestId('clients')).toHaveCount(0);
     await snmp.getByTestId('device-toggle').click();
+    await expect(snmp.getByTestId('clients')).toHaveText('42');
     await expect(snmp.getByTestId('refclock-1')).toContainText('GPS');
     await expect(snmp.getByTestId('refclock-1')).toContainText('GPS180');
     await expect(snmp.getByTestId('rc-usage')).toHaveText('primary');
@@ -68,14 +70,10 @@ test.describe('server cards', () => {
     await expect(alarms).toHaveCount(1);
     await expect(alarms.nth(0)).toContainText('79 · SyncMon alert');
     await expect(alarms.nth(0)).toHaveAttribute('title', 'SyncMon Alert occurs.');
-    await expect(snmp.getByTestId('reqrate-detail')).toHaveText(/^1\d(\.\d+)? req\/s \(over 60 s\)$/);
-    await expect(snmp.getByTestId('spark-reqrate').locator('canvas')).toBeVisible();
-    await expect(snmp.getByTestId('spark-refclock')).toHaveAttribute('data-points', '51');
-    // Device gauges are joined across missing polls; the refclock offset (timing) is not.
-    await expect(snmp.getByTestId('spark-reqrate')).toHaveAttribute('data-gaps', '0');
-    await expect(snmp.getByTestId('spark-reqrate')).toHaveAttribute('data-breaks', 'false');
-    await expect(snmp.getByTestId('spark-refclock')).toHaveAttribute('data-breaks', 'false'); // device reading: joined
-    // An expanded card takes the whole row; the open state survives a reload.
+    // Key facts only; the full view is the server page.
+    await expect(card.getByTestId('card-details')).toHaveAttribute('href', '/server/1');
+    await expect(snmp.getByTestId('reqrate-detail')).toHaveCount(0);
+    // The open state survives a reload.
     await page.reload();
     await expect(page.getByTestId('card-1').getByTestId('temp')).toBeVisible();
 
@@ -181,28 +179,37 @@ test('a microSync card shows its system reference, PTP, power, load, links and r
   await expect(snmp.getByTestId('rc-state')).toContainText('normalOperation');
   await expect(snmp.getByTestId('rc-state')).toHaveClass(/tone-ok/);
   await expect(snmp.getByTestId('ntp-state')).toHaveClass(/tone-ok/);
-  await expect(snmp.getByTestId('load-avg')).toHaveText('0.18 0.19 0.23');
   await expect(snmp.getByTestId('refclock-offset')).toHaveText('−3 µs');
   if ((await snmp.getByTestId('device-toggle').getAttribute('aria-expanded')) !== 'true') {
     await snmp.getByTestId('device-toggle').click();
   }
+  // Load average with slashes, as everywhere.
+  await expect(snmp.getByTestId('load-avg')).toHaveText('0.18 / 0.19 / 0.23');
   await expect(snmp.getByTestId('sysref-ref')).toHaveText('GNSS1 (CLK1)');
-  await expect(snmp.getByTestId('sysref-accuracy')).toHaveText('6');
-  await expect(snmp.getByTestId('sysref-variance')).toHaveText('13563');
   await expect(snmp.getByTestId('sysref-sync')).toHaveText('synchronized');
-  await expect(snmp.getByTestId('ptp-accuracy')).toHaveText('within 100 ns');
-  await expect(snmp.getByTestId('ptp-source')).toHaveText('GNSS (GPS)');
   await expect(snmp.getByTestId('psu')).toHaveText('1 Power OK, 2 Power OK');
   await expect(snmp.getByTestId('links')).toHaveText('lan0 up, lan1 down');
-  await expect(snmp.getByTestId('cpu-load')).toHaveText('11 %, 12 %');
-  await expect(snmp.getByTestId('spark-refclock')).toHaveAttribute('data-points', '10');
   // Mobile: the card does not scroll sideways.
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(0);
 
-  // The server page's chart reads the same MEINBERG-OS series.
+  // The server page has the full device view, open without a click, and its
+  // chart reads the same MEINBERG-OS series.
   await page.goto('/server/1');
+  const dev = page.getByTestId('device-panel');
+  await expect(dev.getByTestId('ptp-state')).toHaveText('PTP lan2:0 disabled');
+  await expect(dev.getByTestId('load-avg')).toHaveText('0.18 / 0.19 / 0.23');
+  const det = page.getByTestId('device-details');
+  await expect(det.getByTestId('sysref-ref')).toHaveText('GNSS1 (CLK1)');
+  await expect(det.getByTestId('sysref-accuracy')).toHaveText('6');
+  await expect(det.getByTestId('sysref-variance')).toHaveText('13563');
+  await expect(det.getByTestId('sysref-sync')).toHaveText('synchronized');
+  await expect(det.getByTestId('ptp-accuracy')).toHaveText('within 100 ns');
+  await expect(det.getByTestId('ptp-source')).toHaveText('GNSS (GPS)');
+  await expect(det.getByTestId('psu')).toHaveText('1 Power OK, 2 Power OK');
+  await expect(det.getByTestId('cpu-load')).toHaveText('11 %, 12 %');
   await expect(page.getByTestId('chart-refclock').getByTestId('chart-caption')).toContainText('10 values');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 });
 
 test('no public response names a server address', async ({ request }) => {
@@ -298,9 +305,11 @@ test.describe('dashboard content', () => {
 test.describe('server detail page', () => {
   test('shows the status with reason and the 7-day timeline', async ({ page }) => {
     await page.goto('/server/2');
-    await expect(page.getByTestId('card-2')).toBeVisible();
+    await expect(page.getByTestId('live-panel').getByTestId('theta')).toHaveText('−50 ± 400 µs');
+    await expect(page.getByTestId('live-panel').getByTestId('li')).toHaveText('0 (no warning)');
+    // The status badge is in the page head, its reason and times in the Status panel.
+    await expect(page.getByTestId('page-head').getByTestId('status-label')).toHaveText('outside operator limit (policy)');
     const st = page.getByTestId('status-detail');
-    await expect(st.getByTestId('status-label')).toHaveText('outside operator limit (policy)');
     await expect(st.getByTestId('reason')).toHaveText('δ above limit');
     await expect(st.getByTestId('since')).toHaveText(/^since \d{4}-\d\d-\d\d \d\d:\d\d:\d\d UTC/);
     const entries = page.getByTestId('timeline-entry');
@@ -311,18 +320,21 @@ test.describe('server detail page', () => {
     await expect(page.getByTestId('timeline-bar').locator('[data-state]')).toHaveCount(3); // unknown, then two states
   });
 
-  test('device details stay readable in the narrow card of the server page', async ({ page }) => {
+  test('the device panel is open without a click and its values stay readable', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/server/1');
-    const snmp = page.getByTestId('card-1').getByTestId('snmp');
-    const toggle = snmp.getByTestId('device-toggle');
-    if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
+    const det = page.getByTestId('device-details');
+    await expect(page.getByTestId('device-panel').getByTestId('device-status')).toBeVisible();
+    await expect(det.getByTestId('temp')).toBeVisible();
+    await expect(page.getByTestId('device-toggle')).toHaveCount(0);
     // Values are not wrapped letter by letter: one line each.
-    for (const id of ['rc-usage', 'temp', 'psu']) {
-      const box = await snmp.getByTestId(id).boundingBox();
+    for (const id of ['rc-usage', 'temp']) {
+      const box = await det.getByTestId(id).boundingBox();
       expect(box!.height, id).toBeLessThan(30);
     }
-    await page.screenshot({ path: 'test-results/server-page-device.png', fullPage: true });
+    const chip = await det.getByTestId('psu').locator('.chip').first().boundingBox();
+    expect(chip!.height, 'psu chip').toBeLessThan(30);
+    await expect(page.getByTestId('live-panel').getByTestId('last-seen')).toContainText('UTC');
   });
 
   test('a stale status is marked', async ({ page }) => {
@@ -332,7 +344,7 @@ test.describe('server detail page', () => {
       await route.fulfill({ json: { ...body, stale: true } });
     });
     await page.goto('/server/1');
-    await expect(page.getByTestId('status-detail').getByTestId('stale')).toHaveText('stale');
+    await expect(page.getByTestId('page-head').getByTestId('stale')).toHaveText('stale');
   });
 
   test('an unknown server says so', async ({ page }) => {

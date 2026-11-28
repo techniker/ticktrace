@@ -21,6 +21,7 @@ type domState struct {
 	nextID   int64
 	servers  map[int64]store.Server
 	targets  map[int64]store.SNMPTarget
+	apis     map[int64]store.DeviceAPITarget
 	links    []store.Link
 	graphs   map[string]store.Graph // by slug
 	texts    []store.Text
@@ -52,8 +53,9 @@ type domState struct {
 }
 
 func newDomState() domState {
-	d := domState{servers: map[int64]store.Server{}, targets: map[int64]store.SNMPTarget{}, graphs: map[string]store.Graph{},
-		ret: map[store.Series]store.RetentionSetting{}}
+	d := domState{servers: map[int64]store.Server{}, targets: map[int64]store.SNMPTarget{}, apis: map[int64]store.DeviceAPITarget{},
+		graphs: map[string]store.Graph{},
+		ret:    map[store.Series]store.RetentionSetting{}}
 	for k, v := range store.DefaultRetention {
 		d.ret[k] = store.RetentionSetting{Effective: v}
 	}
@@ -180,6 +182,7 @@ func (m *memStore) RemoveServer(_ context.Context, id int64) error {
 	}
 	delete(m.dom.servers, id)
 	delete(m.dom.targets, id)
+	delete(m.dom.apis, id)
 	return nil
 }
 
@@ -279,6 +282,44 @@ func (m *memStore) RemoveSNMPTarget(_ context.Context, id int64) error {
 		return pgx.ErrNoRows
 	}
 	delete(m.dom.targets, id)
+	return nil
+}
+
+// --- device API ---
+
+func (m *memStore) GetDeviceAPITarget(_ context.Context, id int64) (store.DeviceAPITarget, bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	t, ok := m.dom.apis[id]
+	return t, ok, nil
+}
+
+func (m *memStore) ModifyDeviceAPITarget(_ context.Context, id int64, fn func(store.Server, *store.DeviceAPITarget) (store.DeviceAPITarget, error)) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if _, ok := m.dom.servers[id]; !ok {
+		return pgx.ErrNoRows
+	}
+	var prev *store.DeviceAPITarget
+	if old, ok := m.dom.apis[id]; ok {
+		prev = &old
+	}
+	t, err := fn(m.dom.servers[id], prev)
+	if err != nil {
+		return err
+	}
+	t.ServerID = id
+	m.dom.apis[id] = t
+	return nil
+}
+
+func (m *memStore) RemoveDeviceAPITarget(_ context.Context, id int64) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if _, ok := m.dom.apis[id]; !ok {
+		return pgx.ErrNoRows
+	}
+	delete(m.dom.apis, id)
 	return nil
 }
 

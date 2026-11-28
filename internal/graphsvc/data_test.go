@@ -29,6 +29,8 @@ type fakeData struct {
 	metrics  map[string][]store.SNMPMetricPoint // "server/key/idx"
 	cmpRows  map[int64][]store.ComparisonRow    // nil: one canned row per server
 	cmpAgg   map[int64][]store.ComparisonAggRow // nil: one canned bucket per server
+	apis     map[int64]store.DeviceAPITarget
+	apiPts   map[string][]store.DeviceAPIPoint // "server/key/idx"
 	calls    []string
 }
 
@@ -76,6 +78,14 @@ func (f *fakeData) SNMPMetricSeries(_ context.Context, id int64, key, idx string
 func (f *fakeData) GetSNMPTarget(_ context.Context, id int64) (store.SNMPTarget, bool, error) {
 	t, ok := f.targets[id]
 	return t, ok, nil
+}
+func (f *fakeData) GetDeviceAPITarget(_ context.Context, id int64) (store.DeviceAPITarget, bool, error) {
+	t, ok := f.apis[id]
+	return t, ok, nil
+}
+func (f *fakeData) DeviceAPIMetricSeries(_ context.Context, id int64, key, idx string, all bool, from, to int64) ([]store.DeviceAPIPoint, error) {
+	f.log("api %d %s %s %d", id, key, idx, to-from)
+	return f.apiPts[fmt.Sprintf("%d/%s/%s", id, key, idx)], nil
 }
 func (f *fakeData) LatestSNMPSnapshot(_ context.Context, id int64) (int64, string, []byte, bool, error) {
 	s, ok := f.snaps[id]
@@ -379,6 +389,54 @@ func TestLoadSatellites(t *testing.T) {
 	require.Len(t, sd.Series, 2)
 	assert.Equal(t, "LANTIME refclock 1", sd.Series[0].Label)
 	assert.Equal(t, "LANTIME refclock 2", sd.Series[1].Label)
+}
+
+// A server without an SNMP temperature (a microSync, or no SNMP block at
+// all) contributes its antenna temperature from the device API, while the
+// antenna group is public.
+func TestLoadTemperatureFromDeviceAPI(t *testing.T) {
+	d := newData()
+	d.snaps[1] = meinberg.Snapshot{Profile: meinberg.ProfileLTNG}
+	d.snaps[4] = meinberg.Snapshot{Profile: meinberg.ProfileMbgOS}
+	d.servers = append(d.servers, store.Server{ID: 5, Label: "API only", Public: true, Enabled: true, IntervalS: 64, State: "active"})
+	now := loadNow.UnixNano()
+	d.metrics["1/mbgLtNgSysTempCelsius/0"] = []store.SNMPMetricPoint{pt(now-1e9, store.SNMPMetricRow{Uint: u64(41)})}
+	d.apis = map[int64]store.DeviceAPITarget{4: {ServerID: 4, PollIntervalS: 30, PublicAntenna: true},
+		5: {ServerID: 5, PollIntervalS: 60, PublicAntenna: false}}
+	d.apiPts = map[string][]store.DeviceAPIPoint{"4/antenna_temp_c/": {{AtNs: now - 1e9, Value: 1.5}},
+		"5/antenna_temp_c/": {{AtNs: now - 1e9, Value: 9}}}
+	in := load(t, d, nil, store.Graph{Type: "temperature", ServerIDs: []int64{1, 4, 5}}, "24h")
+	td := in.Data.(graph.TemperatureData)
+	require.Len(t, td.Series, 2, "server 5 keeps its antenna group private")
+	assert.Equal(t, "Mbgos box antenna", td.Series[1].Label)
+	assert.Equal(t, 1.5, td.Series[1].Points[0].V)
+	assert.Equal(t, 30.0, td.Series[1].IntervalS)
+	assert.Equal(t, graph.SourceMixed, td.Source)
+	assert.NotContains(t, strings.Join(d.calls, "\n"), "api 5", "a private group is not even read")
+
+	in = load(t, d, nil, store.Graph{Type: "temperature", ServerIDs: []int64{4}}, "24h")
+	assert.Equal(t, graph.SourceAPI, in.Data.(graph.TemperatureData).Source)
+	in = load(t, d, nil, store.Graph{Type: "temperature", ServerIDs: []int64{1}}, "24h")
+	assert.Empty(t, in.Data.(graph.TemperatureData).Source)
+}
+
+func TestLoadSatellitesFromDeviceAPI(t *testing.T) {
+	d := newData()
+	d.servers = append(d.servers, store.Server{ID: 5, Label: "API only", Public: true, Enabled: true, IntervalS: 64, State: "active"})
+	now := loadNow.UnixNano()
+	d.apis = map[int64]store.DeviceAPITarget{5: {ServerID: 5, PollIntervalS: 60, PublicReceiver: true}}
+	d.apiPts = map[string][]store.DeviceAPIPoint{"5/sats_used/total": {{AtNs: now - 1e9, Value: 21}},
+		"5/sats_in_view/total": {{AtNs: now - 1e9, Value: 32}}}
+	in := load(t, d, nil, store.Graph{Type: "satellites", ServerIDs: []int64{5}}, "1h")
+	sd := in.Data.(graph.SatellitesData)
+	require.Len(t, sd.Series, 1)
+	assert.Equal(t, "API only", sd.Series[0].Label)
+	assert.Equal(t, 21.0, sd.Series[0].Good[0].V)
+	assert.Equal(t, 32.0, sd.Series[0].InView[0].V)
+	assert.Equal(t, graph.SourceAPI, sd.Source)
+	d.apis[5] = store.DeviceAPITarget{ServerID: 5, PublicReceiver: false}
+	in = load(t, d, nil, store.Graph{Type: "satellites", ServerIDs: []int64{5}}, "1h")
+	assert.Empty(t, in.Data.(graph.SatellitesData).Series)
 }
 
 func TestMetricAllowedHonoursHideFlags(t *testing.T) {

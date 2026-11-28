@@ -73,6 +73,30 @@ const data = (over: Partial<CardData> = {}): CardData => ({
 
 /** Rendered body without class and title attributes, so field checks read plainly. */
 const plain = (h: string) => h.replace(/ (class|title)="[^"]*"/g, '');
+/** The text of the element with the test id (tags and comments dropped, spaces collapsed). */
+const text = (h: string, id: string) => {
+  const i = h.indexOf(`data-testid="${id}"`);
+  const open = h.lastIndexOf('<', i);
+  const tag = /^<(\w+)/.exec(h.slice(open))![1];
+  let depth = 0;
+  const re = new RegExp(`<(/?)${tag}\\b[^>]*>`, 'g');
+  re.lastIndex = open;
+  let m: RegExpExecArray | null;
+  let end = h.length;
+  while ((m = re.exec(h))) {
+    depth += m[1] ? -1 : 1;
+    if (depth === 0) {
+      end = m.index;
+      break;
+    }
+  }
+  return h
+    .slice(h.indexOf('>', i) + 1, end)
+    .replace(/<!--[^>]*-->/g, '')
+    .replace(/<[^>]+>/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+};
 
 const html = (d: CardData | null, s: ServerInfo = server) =>
   plain(render(ServerCard, { props: { server: s, data: d, now: NOW, startOpen: true } }).body);
@@ -85,7 +109,8 @@ describe('ServerCard', () => {
     expect(h).toContain('data-testid="theta">+2.3 ± 1.1 ms<');
     expect(h).toContain('data-testid="delay">2.00 ms<');
     expect(h).toContain('data-testid="refid">PPS — Generic pulse-per-second<');
-    expect(h).toContain('data-testid="last-seen">1 min ago · <span>2026-11-24 11:58:56 UTC</span><');
+    expect(h).toContain('data-testid="last-seen">1 min ago<');
+    expect(h).toContain('data-testid="card-details"');
     expect(h).toContain('data-testid="spark-theta"');
     expect(h).toContain('Lab &lt;GPS>'); // text is escaped
   });
@@ -120,7 +145,6 @@ describe('ServerCard', () => {
     ]);
     expect(h).toContain('25 · External event 25');
     expect(h).toContain('79 · SyncMon alert');
-    expect(h).toContain('SyncMon Alert occurs.');
     expect(h).not.toContain('current pending alarms');
     expect(withList([], 'current pending alarms: ')).toMatch(/data-testid="alarms">(\s|<!--[^>]*-->)*none(\s|<!--[^>]*-->)*</);
     // Not understood by the API: the device's text as it is.
@@ -128,7 +152,6 @@ describe('ServerCard', () => {
     // A description that only repeats the name is not rendered.
     const rep = withList([{ id: 85, name: 'Alarm 85', description: 'Alarm 85' }], 'current pending alarms: 85');
     expect(rep).toContain('85 · Alarm 85');
-    expect(rep).not.toContain('alarm-desc');
     expect(rep).toContain('data-testid="alarm-count"');
   });
 
@@ -155,8 +178,10 @@ describe('ServerCard', () => {
     expect(raw).toMatch(/class="chip tone-bad[^"]*" data-testid="ntp-state"/);
     expect(h).toMatch(/data-testid="rc-sats"[^>]*>.*9\/12/s);
     expect(h).toContain('data-testid="refclock-offset">−3 µs<');
-    expect(h).toContain('data-testid="clients">42<');
     expect(h).toContain('data-testid="reqrate">12.5 req/s<');
+    // At most three metric chips: the fourth (clients) is in the device section, a "+1" chip says so.
+    expect(h).not.toContain('data-testid="clients"');
+    expect(h).toMatch(/>\+1<\/a>/);
     expect(h).toMatch(/<button[^>]*data-testid="device-toggle"[^>]*aria-expanded="false"/s);
     expect(h).not.toContain('data-testid="temp"');
     // Charts of the device block are built only when it is open.
@@ -179,9 +204,9 @@ describe('ServerCard', () => {
         }),
       }),
     );
-    expect(h).toContain('S123');
-    expect(h).toContain('fw9');
-    expect(h).toContain('data-testid="rc-position"');
+    // The card is a summary: identifiers and position are on the server page (DeviceDetails).
+    expect(h).toContain('data-testid="refclock-1"');
+    expect(h).not.toContain('S123');
   });
 
   it('MEINBERG-OS system reference: source, accuracy in ns, raw variance, sync state', () => {
@@ -208,21 +233,20 @@ describe('ServerCard', () => {
       }),
     );
     expect(h).toContain('data-testid="sysref-ref">GNSS1 (CLK1)<');
-    expect(h).toContain('data-testid="sysref-accuracy">6<');
-    expect(h).toContain('data-testid="sysref-variance">13563<');
     expect(h).toContain('data-testid="sysref-sync">synchronized<');
-    expect(h).toContain('data-testid="psu">1 Power OK, 2 Power OK<');
-    expect(h).toContain('data-testid="links">lan0 up, lan1 down<');
-    expect(h).toContain('data-testid="load-avg">0.18 0.19 0.23<');
-    expect(h).toContain('data-testid="load-detail">0.18 / 0.19 / 0.23<');
-    expect(h).toContain('data-testid="cpu-load">11 %, 12 %<');
+    expect(text(h, 'psu')).toBe('1 Power OK, 2 Power OK');
+    expect(text(h, 'links')).toBe('lan0 up, lan1 down');
+    // Load is the fourth metric: in the open device section, with slashes.
+    expect(h).toContain('data-testid="load-avg">0.18 / 0.19 / 0.23<');
     expect(h).toContain('data-testid="refclock-offset">−3 µs<');
+    // Raw values and per-CPU load are on the server page only.
+    expect(h).not.toContain('sysref-accuracy');
+    expect(h).not.toContain('cpu-load');
     // A LANTIME snapshot has none of these rows; its links keep their index.
     const lt = html(data({ snmp: snmp({ links: [{ index: 1, state: 'up' }] }) }));
     expect(lt).not.toContain('sysref-');
     expect(lt).not.toContain('load-');
-    expect(lt).not.toContain('cpu-load');
-    expect(lt).toContain('data-testid="links">1 up<');
+    expect(text(lt, 'links')).toBe('1 up');
   });
 
   it('MEINBERG-OS PTP: a chip per instance and the instance fields; identities only when sent', () => {
@@ -244,17 +268,8 @@ describe('ServerCard', () => {
     const h = html(mk([ptp, { index: 2, running: 'no', interface: 'lan3:0' }]));
     expect(h).toMatch(/data-testid="ptp-state"[^>]*>.*PTP lan2:0 disabled/s);
     expect(h).toMatch(/data-testid="ptp-state"[^>]*>.*PTP lan3:0 not running/s);
-    expect(h).toContain('data-testid="ptp-port-state">disabled<');
-    expect(h).toContain('data-testid="ptp-class">6<');
-    expect(h).toContain('data-testid="ptp-accuracy">within 100 ns<');
-    expect(h).toContain('data-testid="ptp-utc">37 s<');
-    expect(h).toContain('data-testid="ptp-traceable">time yes · frequency yes<');
-    expect(h).toContain('data-testid="ptp-source">GNSS (GPS)<');
-    expect(h).toContain('data-testid="ptp-slaves">0<');
-    expect(h).not.toContain('ptp-clock-id');
-    const shown = html(mk([{ ...ptp, clock_identity: '00:00:5e:ff:fe:00:53:01', utc_offset_valid: 'no' }]));
-    expect(shown).toContain('data-testid="ptp-clock-id">00:00:5e:ff:fe:00:53:01<');
-    expect(shown).toContain('data-testid="ptp-utc">37 s (not valid)<');
+    // The instance fields are on the server page (DeviceDetails); the card shows class and accuracy.
+    expect(h).toContain('class 6 · within 100 ns');
     const master = render(ServerCard, {
       props: { server, now: NOW, data: mk([{ ...ptp, port_state: 'master' }]) },
     }).body;
@@ -312,5 +327,66 @@ describe('StatusBadge', () => {
 
   it('no status yet', () => {
     expect(badge({ ...status, state: null })).toContain('no status yet');
+  });
+});
+
+import { apiFixture } from './apifixture.test-data';
+
+describe('ServerCard with device API data', () => {
+  const apiServer: ServerInfo = { ...server, snmp: false, device_api: true };
+
+  it('shows the receiver, antenna, satellites and system chips and details', () => {
+    const h = html(data({ deviceApi: apiFixture(NOW) }), apiServer);
+    expect(h).toContain('data-testid="snmp"');
+    expect(h).toContain('Device details (API)');
+    expect(h).toContain('data-testid="api-antenna"');
+    expect(h).toContain('antenna OK · 1.5 °C');
+    expect(h).toContain('data-testid="api-sats"');
+    expect(h).toContain('data-testid="api-quality">100 ns<');
+    expect(h).toContain('PSU 2/2 OK');
+    expect(h).toContain('data-testid="api-cpu">CPU 9 % · RAM 41 %<');
+    expect(h).toContain('data-testid="api-opmode">NORMAL OPERATION<');
+    // Constellations in the usual order.
+    const order = ['api-sys-gps', 'api-sys-glonass', 'api-sys-galileo', 'api-sys-beidou'].map((k) => h.indexOf(k));
+    expect(order.every((v, i) => v > 0 && (i === 0 || v > order[i - 1]))).toBe(true);
+    expect(h).toContain('data-testid="api-sys-model">microSync TRX200<');
+    // No identifiers or position in the response: none shown.
+    expect(h).not.toContain('api-firmware');
+    expect(h).not.toContain('api-position');
+  });
+
+  it('marks a short circuit as bad and omits private groups', () => {
+    const f = apiFixture(NOW, { antenna: { status: 'short circuit', short_circuit: true }, system: undefined, receiver: undefined });
+    const h = render(ServerCard, { props: { server: apiServer, data: data({ deviceApi: f }), now: NOW, startOpen: true } }).body;
+    expect(h).toMatch(/class="chip tone-bad[^"]*"[^>]*data-testid="api-antenna"/);
+    expect(h).not.toContain('api-sats');
+    expect(h).not.toContain('api-cpu');
+  });
+
+  it('warns with a chip while a signal environment event is open', () => {
+    const f = { ...apiFixture(NOW), signal_alert: { text: 'C/N0 −8 dB · all signals', title: 'Wideband interference suspected', worst_db: -8, start_ns: '1' } };
+    const h = render(ServerCard, { props: { server: apiServer, data: data({ deviceApi: f }), now: NOW, startOpen: true } }).body;
+    expect(h).toMatch(/class="chip tone-warn[^"]*"[^>]*data-testid="api-signal-alert"/);
+    expect(h).toContain('C/N0 −8 dB · all signals');
+    expect(html(data({ deviceApi: apiFixture(NOW) }), apiServer)).not.toContain('api-signal-alert');
+  });
+
+  it('leaves stale API data out', () => {
+    const h = html(data({ deviceApi: { ...apiFixture(NOW), stale: true } }), apiServer);
+    expect(h).not.toContain('data-testid="snmp"');
+    expect(h).not.toContain('api-antenna');
+  });
+
+  it('SNMP and API together: both sources named, SNMP chips kept', () => {
+    const h = html(data({ snmp: snmp(), deviceApi: apiFixture(NOW) }), { ...apiServer, snmp: true });
+    expect(h).toContain('Device details (SNMP, ltng · API)');
+    expect(h).toContain('data-testid="temp">41 °C<');
+    expect(h).toContain('data-testid="api-antenna"');
+  });
+
+  it('a failed device API request is reported', () => {
+    const h = html(data({ failed: ['device_api'] }), apiServer);
+    expect(h).toContain('Could not be refreshed: device API data');
+    expect(h).toContain('Device data unavailable');
   });
 });

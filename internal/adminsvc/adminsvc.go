@@ -82,7 +82,7 @@ type Change struct {
 
 // SecretPaths are the audit fields that are always redacted, in addition to
 // auth.AuditDiff's name rules.
-var SecretPaths = []string{"snmp.community", "snmp.v3_auth_pass", "snmp.v3_priv_pass", "password"}
+var SecretPaths = []string{"snmp.community", "snmp.v3_auth_pass", "snmp.v3_priv_pass", "api.password", "password"}
 
 // Diff returns the audit_log diff of the change (see auth.AuditDiff).
 func (c Change) Diff() (map[string]any, error) {

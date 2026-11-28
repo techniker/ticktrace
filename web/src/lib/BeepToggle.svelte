@@ -66,22 +66,31 @@
 <style>
   .beep {
     display: flex;
-    align-items: baseline;
+    align-items: center;
     flex-wrap: wrap;
-    gap: 0.25rem 0.6rem;
-    font-size: 0.85rem;
+    gap: var(--sp-1) var(--sp-3);
+    font-size: var(--fs-sm);
   }
   button {
-    font: inherit;
-    color: var(--text-muted);
-    background: transparent;
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--ctl-h);
+    padding: 0 var(--sp-3);
     border: 1px solid var(--rule);
-    padding: 0.2rem 0.6rem;
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    color: var(--text-muted);
+    font: inherit;
     cursor: pointer;
   }
   button[aria-pressed='true'] {
     color: var(--text);
     background: var(--surface-2);
+    box-shadow: inset 0 -2px 0 var(--accent);
+  }
+  button:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
   }
   .note {
     color: var(--text-muted);
@@ -90,13 +99,16 @@
     color: var(--warn);
   }
   button.off {
+    min-height: var(--ctl-h);
     border: 0;
     padding: 0;
+    background: none;
     text-decoration: underline;
+    box-shadow: none;
   }
   .prompt {
     justify-content: center;
     opacity: 0.7;
-    font-size: 0.75rem;
+    font-size: var(--fs-xs);
   }
 </style>

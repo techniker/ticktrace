@@ -18,6 +18,7 @@ const SHOT_DIR = process.env.SHOT_DIR ?? 'screenshots';
 const FAKE_COMMUNITY = 'e2e-fake-community-7421';
 const FAKE_AUTH_PASS = 'e2e-fake-auth-pass-5512';
 const FAKE_PRIV_PASS = 'e2e-fake-priv-pass-9034';
+const FAKE_API_PASS = 'e2e-fake-api-pass-3318';
 const SECOND_USER = 'e2e-second';
 const SECOND_PASSWORD = 'test-only-third-orchard-violin';
 
@@ -67,7 +68,7 @@ async function expectNoSecretsOnPage(p: Page) {
   const typed = await p.evaluate(() =>
     [...document.querySelectorAll('input, textarea')].map((el) => (el as HTMLInputElement | HTMLTextAreaElement).value).join('\n'),
   );
-  for (const s of [FAKE_COMMUNITY, FAKE_AUTH_PASS, FAKE_PRIV_PASS, SECOND_PASSWORD, PASSWORD]) {
+  for (const s of [FAKE_COMMUNITY, FAKE_AUTH_PASS, FAKE_PRIV_PASS, FAKE_API_PASS, SECOND_PASSWORD, PASSWORD]) {
     expect(html).not.toContain(s);
     expect(typed).not.toContain(s);
   }
@@ -291,6 +292,59 @@ test('test now: a failure is shown as a failure', async () => {
   // Straight again: the cooldown, in the server's words.
   await page.getByTestId('test-now').click();
   await expect(page.getByTestId('test-error')).toContainText('tested a moment ago');
+});
+
+test('device API: write-only password, public groups, a test that fails as such', async () => {
+  test.setTimeout(90_000);
+  await page.goto(serverPath);
+  const panel = page.getByTestId('api-panel');
+  await expect(panel.getByTestId('api-configured')).toHaveText('Not set');
+  await expect(panel.locator('#api-base-url')).toHaveAttribute('placeholder', /^https:\/\//);
+  // No password: refused by the server, at the field.
+  await panel.locator('#api-username').fill('e2e-api-reader');
+  await panel.getByTestId('api-save').click();
+  await expect(panel.getByTestId('api-password-error')).toContainText('required');
+  await panel.locator('#api-password').fill(FAKE_API_PASS);
+  await panel.getByTestId('api-public-skyplot').uncheck();
+  await panel.getByTestId('api-save').click();
+  await expect(panel.getByTestId('api-note')).toHaveText('Device API settings saved.');
+  await expect(panel.getByTestId('api-configured')).toHaveText('Set (polling on)');
+  await expect(panel.getByTestId('api-password-state')).toHaveText('set');
+  await expect(panel.getByTestId('api-status')).toContainText('not polled yet');
+  await expect(panel.locator('#api-password')).toHaveValue('');
+  await page.reload();
+  await expect(page.getByTestId('api-public-skyplot')).not.toBeChecked();
+  await expect(page.getByTestId('api-public-antenna')).toBeChecked();
+  await expect(page.getByTestId('api-public-signal-env')).toBeChecked();
+  await expectNoSecretsOnPage(page);
+
+  // The signal environment group: public, the endpoint answers; private, it
+  // answers exactly like a server without a device API source.
+  const id = serverPath.split('/').pop();
+  expect((await page.request.get(`/api/v1/servers/${id}/gnss-env`)).status()).toBe(200);
+  await page.getByTestId('api-public-signal-env').uncheck();
+  await page.getByTestId('api-save').click();
+  await expect(page.getByTestId('api-note')).toHaveText('Device API settings saved.');
+  const priv = await page.request.get(`/api/v1/servers/${id}/gnss-env`);
+  const none = await page.request.get('/api/v1/servers/2/gnss-env');
+  expect(priv.status()).toBe(404);
+  expect(await priv.text()).toBe(await none.text());
+  expect((await page.request.get(`/api/v1/servers/${id}/device-api/metrics?key=gnss_interference_db`)).status()).toBe(404);
+  await page.reload();
+  await expect(page.getByTestId('api-public-signal-env')).not.toBeChecked();
+
+  // Test now: the host does not exist, so the device is unreachable.
+  await page.getByTestId('api-test').click();
+  await expect(page.getByTestId('api-test-failed').or(page.getByTestId('api-test-error'))).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByTestId('api-test-failed')).toContainText('unreachable');
+  await expect(page.getByTestId('api-test-ok')).toHaveCount(0);
+  await expectNoSecretsOnPage(page);
+
+  // Removed with a confirmation.
+  await page.getByTestId('api-remove').click();
+  await expect(page.getByTestId('confirm-dialog')).toContainText('Remove the device API');
+  await page.getByTestId('confirm-yes').click();
+  await expect(page.getByTestId('api-configured')).toHaveText('Not set');
 });
 
 test('settings: comparison mode and the dashboard settings; the public page follows', async () => {
@@ -1015,10 +1069,13 @@ test('graphs: add, preview while private, publish to the gallery, stale save, re
   await expect(page.getByTestId('audit-table')).toContainText('graph:e2e-renamed');
 });
 
-test('screenshots of every page, dark, 1440 and 390 px', async () => {
-  test.setTimeout(120_000);
+test('screenshots of every page, dark, 1440, 768 and 390 px', async () => {
+  test.setTimeout(180_000);
   const shots: [string, string, (p: Page) => Promise<void>][] = [
+    ['overview', '/admin', (p) => expect(p.getByTestId('admin-overview')).toBeVisible()],
     ['servers', '/admin/servers', (p) => expect(p.getByTestId('servers-table')).toBeVisible()],
+    ['server-new', '/admin/servers/new', (p) => expect(p.locator('#srv-host')).toBeVisible()],
+    ['graphs', '/admin/graphs', (p) => expect(p.getByTestId('graphs-table')).toBeVisible()],
     ['server', serverPath, (p) => expect(p.getByTestId('snmp-form')).toBeVisible()],
     ['settings', '/admin/settings', (p) => expect(p.getByTestId('dashboard-form')).toBeVisible()],
     ['content', '/admin/content', (p) => expect(p.getByTestId('texts-list')).toBeVisible()],
@@ -1028,7 +1085,7 @@ test('screenshots of every page, dark, 1440 and 390 px', async () => {
     ['health', '/admin/health', (p) => expect(p.getByTestId('health-timestamping')).toBeVisible()],
     ['account', '/admin/account', (p) => expect(p.getByTestId('account-sessions')).toBeVisible()],
   ];
-  for (const width of [1440, 390]) {
+  for (const width of [1440, 768, 390]) {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
     for (const [name, path, ready] of shots) {
       await page.goto(path);
@@ -1044,6 +1101,23 @@ test('screenshots of every page, dark, 1440 and 390 px', async () => {
         await expect(page.getByTestId('test-result').or(page.getByTestId('test-error'))).toBeVisible({ timeout: 60_000 });
         if (await page.getByTestId('test-result').isVisible()) await page.getByText('Raw result').click();
       }
+      if (width === 390 && (name === 'servers' || name === 'graphs' || name === 'retention')) {
+        const wrap = page.locator('.adm-table-wrap').first();
+        expect(await wrap.evaluate((el) => el.scrollWidth - el.clientWidth), `${name} table scrolls sideways`).toBeLessThanOrEqual(0);
+      }
+      if (width === 390) {
+        // Primary controls are at least 44 px tall on phones (inline text links excepted).
+        const small = await page.evaluate(() => {
+          const out: string[] = [];
+          for (const el of document.querySelectorAll<HTMLElement>('main button, main select, main input:not([type=hidden]), header button')) {
+            const r = (el instanceof HTMLInputElement && (el.type === 'checkbox' || el.type === 'radio') ? (el.closest('label') ?? el) : el).getBoundingClientRect();
+            if (r.width === 0 || r.height === 0 || el.closest('p, .adm-msg, dialog, .adm-offscreen')) continue;
+            if (r.height < 43.5) out.push(`${el.tagName.toLowerCase()} "${(el.textContent ?? '').trim().slice(0, 24)}" ${Math.round(r.height)} px`);
+          }
+          return out;
+        });
+        expect(small, `${name}: controls under 44 px`).toEqual([]);
+      }
       if (width === 390 && (name === 'users' || name === 'audit')) {
         // Stacked: every value is on screen with its label, nothing scrolls sideways.
         const wrap = page.locator('.adm-table-wrap').first();
@@ -1057,6 +1131,26 @@ test('screenshots of every page, dark, 1440 and 390 px', async () => {
       await page.screenshot({ path: `${SHOT_DIR}/admin-5b-${name}-dark-${width}.png`, fullPage: true });
     }
   }
+  await page.setViewportSize({ width: 1280, height: 720 });
+});
+
+test('admin navigation: a section column from 1100 px, a menu below', async () => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/admin');
+  await expect(page.getByRole('navigation', { name: 'Admin sections' })).toBeVisible();
+  await expect(page.getByTestId('menu-toggle')).toBeHidden();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.getByRole('navigation', { name: 'Admin sections' })).toBeHidden();
+  const header = page.locator('header.topbar');
+  expect((await header.boundingBox())!.height).toBeLessThan(64);
+  await page.getByTestId('menu-toggle').click();
+  const nav = page.getByRole('navigation', { name: 'Admin', exact: true });
+  await expect(nav).toBeVisible();
+  for (const a of await nav.getByRole('link').all()) expect((await a.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await expect(page.getByTestId('admin-logout')).toBeVisible();
+  await nav.getByRole('link', { name: 'Health' }).click();
+  await expect(page).toHaveURL(/\/admin\/health$/);
+  await expect(nav).toBeHidden();
   await page.setViewportSize({ width: 1280, height: 720 });
 });
 

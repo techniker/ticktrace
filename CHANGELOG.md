@@ -2,6 +2,23 @@
 
 All notable changes to TickTrace are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.1.4
+
+### Added
+- Device API (meinbergOS REST, firmware 2026.07 and newer) as an optional second data source per server: antenna status, temperature and supply, satellites used and in view per constellation with the numbers of those used, a skyplot with C/N0 per satellite, operation mode, clock state and estimated quality, oscillator, power supplies, CPU and RAM. Read-only (state paths plus the satellite position and sky history queries only), HTTP Basic authentication with the password encrypted at rest, TLS verified or pinned to a confirmed certificate fingerprint. Set up in the admin area or with `ticktrace api`; each data group can be kept private.
+- Server page: a receiver section with the used satellites per constellation, the skyplot and C/N0 bars and charts; the card shows the device API data as chips and in the device details.
+- The `temperature` and `satellites` graph types use the device API for servers whose SNMP has no such data.
+- Signal environment for servers with a device API source: per-satellite C/N0 against this site's own baseline per sky cell, an interference index per frequency group (L1, G1, B1) with events ("Wideband interference suspected"), a sky map of the C/N0 deficit with obstruction-like and multipath-like cells and the GPS sidereal repeatability, spoofing hints (C/N0 spread, elevation dependence, position jump, Δ step), and the data coverage. The unit's own sky history is read every 15 minutes to fill the gaps between polls. Shown on the server page, as a warning chip on the card while an event is open, and at `GET /api/v1/servers/{id}/gnss-env`; a data group of its own that can be kept private. Indicators of a deviation, not proof.
+- The skyplot data carries the raw pseudorange residual of each satellite.
+
+### Changed
+- A consistent layout on every page, public and admin, from phone to wide screen: summary cards on the dashboard with key device facts and a link to the server page; a server page with live readout, status and an always-open device panel; one header with a menu on phones; admin pages in sections with a navigation column; touch targets of at least 44 px on phones.
+- Chart captions sit in a closed "About this chart" section; legend values appear while the cursor is on the plot.
+
+### Fixed
+- The small charts on the cards and in the receiver section show a cursor with the time and every line's value.
+- Time charts at measurement intervals below 64 s no longer break into fragments when the server's replies arrive with uneven spacing.
+
 ## 0.1.3
 
 ### Fixed

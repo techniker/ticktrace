@@ -66,6 +66,7 @@
 {#if health}
   {@const hc = health.host_clock}
   {@const hw = health.hardware_timestamping}
+  <div class="adm-grid">
   <section class="adm-panel" aria-labelledby="hl-h-clock" data-testid="health-clock">
     <h2 id="hl-h-clock">Host clock</h2>
     {#if hc.available}
@@ -114,21 +115,23 @@
     </dl>
   </section>
 
+  </div>
+  <div class="adm-grid" data-cols={(health.backed_off ?? []).length + (health.kod_events ?? []).length + (health.snmp_errors ?? []).length === 0 ? '3' : '1'}>
   <section class="adm-panel" aria-labelledby="hl-h-backoff" data-testid="health-backoff">
     <h2 id="hl-h-backoff">Servers under back-off</h2>
     {#if (health.backed_off ?? []).length === 0}
       <p class="adm-muted">None. No server asked us to slow down or refused our requests.</p>
     {:else}
       <div class="adm-table-wrap">
-        <table class="adm-table">
+        <table class="adm-table" data-stack>
           <thead><tr><th>Server</th><th>State</th><th class="num">Back-off</th><th class="num">Measured every</th><th></th></tr></thead>
           <tbody>
             {#each health.backed_off ?? [] as b (b.id)}
               <tr>
-                <td><a href="/admin/servers/{b.id}">{b.label}</a></td>
-                <td>{b.state}</td>
-                <td class="num">×{b.backoff_mult}</td>
-                <td class="num">{b.effective_interval_s} s</td>
+                <td data-head><a href="/admin/servers/{b.id}">{b.label}</a></td>
+                <td data-label="State">{b.state}</td>
+                <td class="num" data-label="Back-off">×{b.backoff_mult}</td>
+                <td class="num" data-label="Measured every">{b.effective_interval_s} s</td>
                 <td>
                   <button class="adm-btn" data-kind="plain" data-size="small" type="button" disabled={busy} onclick={() => ((resetting = b), (resetError = null))} aria-label="Reset the back-off of {b.label}">
                     Reset back-off
@@ -148,11 +151,11 @@
       <p class="adm-muted">None recorded.</p>
     {:else}
       <div class="adm-table-wrap">
-        <table class="adm-table">
+        <table class="adm-table" data-stack>
           <thead><tr><th>Time</th><th>Server</th><th>Kiss code</th></tr></thead>
           <tbody>
             {#each health.kod_events ?? [] as k, i (i)}
-              <tr><td>{showTime(k.time)}</td><td><a href="/admin/servers/{k.server_id}">{k.label}</a></td><td>{k.kiss}</td></tr>
+              <tr><td data-label="Time">{showTime(k.time)}</td><td data-label="Server"><a href="/admin/servers/{k.server_id}">{k.label}</a></td><td data-label="Kiss code">{k.kiss}</td></tr>
             {/each}
           </tbody>
         </table>
@@ -166,17 +169,18 @@
       <p class="adm-muted">None recorded.</p>
     {:else}
       <div class="adm-table-wrap">
-        <table class="adm-table">
+        <table class="adm-table" data-stack>
           <thead><tr><th>Time</th><th>Server</th><th>Error</th></tr></thead>
           <tbody>
             {#each health.snmp_errors ?? [] as s, i (i)}
-              <tr><td>{showTime(s.time)}</td><td><a href="/admin/servers/{s.server_id}">{s.label}</a></td><td class="wrap">{s.error}</td></tr>
+              <tr><td data-label="Time">{showTime(s.time)}</td><td data-label="Server"><a href="/admin/servers/{s.server_id}">{s.label}</a></td><td class="wrap" data-label="Error">{s.error}</td></tr>
             {/each}
           </tbody>
         </table>
       </div>
     {/if}
   </section>
+  </div>
 {:else if !error}
   <p class="adm-muted" role="status">Loading…</p>
 {/if}

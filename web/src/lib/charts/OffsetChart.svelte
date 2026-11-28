@@ -54,7 +54,9 @@
 
 <ChartBox
   testid="chart-offset"
-  title="Offset θ — {server.label}"
+  title="Offset θ"
+  subject={server.label}
+  meta={v ? `${v.group.table.points} ${v.source.kind === 'raw' ? 'samples' : 'buckets'} · ${v.range}` : undefined}
   loading={loader.loading}
   error={loader.error}
   empty={v !== null && v.group.table.points === 0}

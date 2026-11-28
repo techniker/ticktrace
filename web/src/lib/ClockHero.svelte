@@ -11,6 +11,7 @@
   import ClockLed from './ClockLed.svelte';
   import { DEVICE_SIGN_NOTE, deviceLine, statementLine, statusLabel } from './clockframe';
   import { useClockFrame } from './clockloop.svelte';
+  import Segmented from './ui/Segmented.svelte';
   import { DEFAULT_DASHBOARD, loadDashboard, type DashboardConfig, type Face } from './dashboard';
   import { navigate, setKioskFromDashboard } from '../router.svelte';
   import { browserTimeZone, dateLine, hms, resolveTimeZone, utcParts, zoneInfo, zoneLabel, zonedParts } from './time';
@@ -64,7 +65,7 @@
 </script>
 
 <section class="hero" data-testid="clock" data-face={face} data-state={frame.state} aria-label="Clock">
-  <div class="top" class:round={face !== 'digital'}>
+  <div class="main">
     <div
       class="face-area"
       data-testid="face-area"
@@ -83,102 +84,75 @@
         <div class="box"><ClockLed {frame} tz="UTC" color={cfg?.led_color ?? 'red'} /></div>
       {/if}
     </div>
-    {#if cfg && cfg.faces_enabled.length > 1}
-      <div class="switch" role="group" aria-label="Clock face">
-        {#each cfg.faces_enabled as f (f)}
-          <button type="button" aria-pressed={face === f} onclick={() => (chosen = f)}>{LABEL[f]}</button>
-        {/each}
-      </div>
-    {/if}
+    <ClockBar {frame} />
+    <div class="row" class:dim={!frame.corrected}>
+      <span data-testid="date-line">{date}</span>
+      <span class="local" data-testid="local-line">{local}</span>
+    </div>
+    <p class="statement" data-testid="statement">{statementLine(frame)}</p>
   </div>
 
-  <div class="status-row">
+  <div class="side">
+    {#if cfg && cfg.faces_enabled.length > 1}
+      <Segmented
+        options={cfg.faces_enabled.map((f) => ({ value: f, label: LABEL[f] }))}
+        value={face}
+        label="Clock face"
+        onchange={(f) => (chosen = f)}
+      />
+    {/if}
     <p class="status" data-testid="sync-status" class:stale={frame.state === 'stale'}>{statusLabel(frame.state)}</p>
     <BeepToggle beep={cfg?.beep ?? DEFAULT_DASHBOARD.beep} />
+    <p class="device" data-testid="device-line" title={DEVICE_SIGN_NOTE} aria-describedby="device-sign-note">
+      {device}
+    </p>
+    <span id="device-sign-note" class="sr-only">{DEVICE_SIGN_NOTE}</span>
   </div>
-
-  <ClockBar {frame} />
-
-  <div class="row" class:dim={!frame.corrected}>
-    <span data-testid="date-line">{date}</span>
-    <span class="local" data-testid="local-line">{local}</span>
-  </div>
-  <p class="device" data-testid="device-line" title={DEVICE_SIGN_NOTE} aria-describedby="device-sign-note">
-    {device}
-  </p>
-  <span id="device-sign-note" class="sr-only">{DEVICE_SIGN_NOTE}</span>
-  <p class="statement" data-testid="statement">{statementLine(frame)}</p>
 </section>
 
 <style>
   .hero {
-    display: flex;
-    flex-direction: column;
-    gap: 0.6rem;
-    padding-bottom: 1.25rem;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(14rem, 18rem);
+    gap: var(--sp-4) var(--sp-6);
+    padding-bottom: var(--sp-5);
     border-bottom: 1px solid var(--rule);
   }
-  .top {
+  .main {
     display: flex;
-    justify-content: space-between;
-    align-items: flex-start;
-    gap: 1rem;
-  }
-  /* Round faces: the switch gets its own row above so the face is centred on
-     the full hero width. */
-  .top.round {
     flex-direction: column;
-    align-items: stretch;
+    gap: var(--sp-2);
+    min-width: 0;
   }
-  .top.round .switch {
-    order: -1;
-    align-self: flex-end;
+  .side {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--sp-3);
+    min-width: 0;
+    padding-left: var(--sp-5);
+    border-left: 1px solid var(--rule);
+    font-size: var(--fs-sm);
   }
   .face-area {
     min-width: 0;
     cursor: pointer;
+    border-radius: var(--radius-sm);
   }
   .face-area:hover {
     outline: 1px solid var(--rule);
     outline-offset: 0.35rem;
   }
-  .face-area.round {
-    flex: 1;
+  .face-area:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 0.35rem;
   }
   .box {
     width: min(100%, 22rem);
     margin-inline: auto;
   }
-  .switch {
-    display: flex;
-    border: 1px solid var(--rule);
-    flex: none;
-  }
-  .switch button {
-    font: inherit;
-    color: var(--text-muted);
-    background: transparent;
-    border: 0;
-    padding: 0.3rem 0.75rem;
-    cursor: pointer;
-  }
-  .switch button + button {
-    border-left: 1px solid var(--rule);
-  }
-  .switch button[aria-pressed='true'] {
-    color: var(--text);
-    background: var(--surface-2);
-  }
-  .status-row {
-    display: flex;
-    justify-content: space-between;
-    align-items: baseline;
-    flex-wrap: wrap;
-    gap: 0.25rem 1rem;
-  }
   .status {
     margin: 0;
-    min-height: 1.5em;
     color: var(--text-muted);
   }
   .status.stale {
@@ -188,10 +162,10 @@
     display: flex;
     justify-content: space-between;
     flex-wrap: wrap;
-    gap: 0.25rem 2rem;
+    gap: var(--sp-1) var(--sp-6);
   }
   .local {
-    font-size: 0.85em;
+    font-size: var(--fs-sm);
     color: var(--text-muted);
     align-self: baseline;
   }
@@ -204,30 +178,31 @@
   .device {
     cursor: help;
   }
-  .sr-only {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
   .statement {
     color: var(--text-muted);
+    font-size: var(--fs-sm);
   }
   @media (max-width: 719.98px) {
-    .top {
-      flex-direction: column;
+    .hero {
+      grid-template-columns: minmax(0, 1fr);
     }
-    .face-area {
-      width: 100%;
+    .side {
+      flex-direction: row;
+      flex-wrap: wrap;
+      align-items: center;
+      padding-left: 0;
+      border-left: 0;
     }
-    .top.round .switch {
-      order: 0;
-      align-self: flex-start;
+    .side .status,
+    .side .device {
+      flex-basis: 100%;
+    }
+    .side .status {
+      order: -1;
     }
     .row {
       flex-direction: column;
+      font-size: var(--fs-sm);
     }
   }
 </style>

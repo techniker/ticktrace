@@ -10,6 +10,8 @@ export interface ServerInfo {
   interval_s: number;
   state: string;
   snmp: boolean;
+  /** The server has a meinbergOS REST API source (device-api endpoints). */
+  device_api?: boolean;
 }
 
 export interface Sample {
@@ -176,6 +178,172 @@ export interface Snmp {
   alarm_list?: Alarm[] | null;
 }
 
+/** One satellite of the skyplot: azimuth/elevation in degrees, C/N0 in dB-Hz. */
+export interface SkySat {
+  system: string;
+  sv: number;
+  azimuth_deg: number;
+  elevation_deg: number;
+  cn0_dbhz: number;
+  locked: boolean;
+  /** Pseudorange residual as the device reports it (raw: the unit is not documented). */
+  pr_res?: number;
+}
+/** One constellation: in view, used, and the numbers of the satellites used. */
+export interface SatSystem {
+  type: string;
+  in_view: number;
+  used: number;
+  used_ids: number[];
+}
+export interface AntennaDetail {
+  status?: string;
+  temp_c?: number;
+  supply_voltage_v?: number;
+  supply_current_ma?: number;
+  delays?: string[];
+  gains_db?: number[];
+  center_frequency?: string;
+  output_frequency?: string;
+  software_revision?: string;
+}
+/**
+ * The decoded meinbergOS REST API state. Each part is a data group the
+ * administrator can keep private; a private group (and the position and
+ * identifiers unless shown) is absent from the response.
+ */
+export interface ApiSnapshot {
+  module?: string;
+  receiver?: {
+    model?: string;
+    operation_mode?: string;
+    clock_state?: string;
+    clock_state_details?: string[];
+    estimated_quality?: string;
+    estimated_quality_ns?: number;
+    master_ref?: string;
+    master_ref_type?: string;
+    holdover_state?: string;
+    oscillator?: { type?: string; warmed_up?: boolean; dac_fine?: number; dac_calibration?: number };
+    satellites?: { total_in_view?: number; total_used?: number; systems?: SatSystem[] };
+  };
+  antenna?: { status: string; connected?: boolean; short_circuit?: boolean; details?: AntennaDetail[] };
+  position?: { latitude_deg?: number; longitude_deg?: number; altitude_m?: number; text?: string };
+  system?: {
+    model?: string;
+    cpu_pct?: number;
+    ram_pct?: number;
+    ram_size_mb?: number;
+    load?: number[];
+    uptime_s?: number;
+    power_supplies?: { index: number; state: string }[];
+    psu_failed?: number;
+  };
+  skyplot?: { satellites: SkySat[] };
+  identifiers?: {
+    receiver_firmware?: string;
+    receiver_fpga?: string;
+    receiver_serial?: string;
+    system_serial?: string;
+    antenna_serials?: string[];
+  };
+}
+export interface DeviceApi {
+  t_ns: string;
+  age_s: number;
+  poll_interval_s: number;
+  /** Older than three poll intervals: the card leaves it out. */
+  stale: boolean;
+  snapshot: ApiSnapshot;
+  /** The open signal environment event, while that group is public. */
+  signal_alert?: { text: string; title: string; worst_db: number; start_ns: string };
+}
+
+// ---- Signal environment (gnss-env) ----
+
+export type GnssWindow = '1d' | '7d' | '14d';
+export type GnssGroup = 'L1' | 'G1' | 'B1';
+
+export interface GnssEvent {
+  id: number;
+  start_ns: string;
+  end_ns: string | null;
+  last_ns: string;
+  open: boolean;
+  title: string;
+  summary: string;
+  scope: string;
+  kind: 'wideband' | 'narrowband' | 'single_band';
+  worst_db: number;
+  groups: string[];
+  locks_dropped: boolean;
+  used_dropped: boolean;
+  n_obs: number;
+}
+
+export interface GnssHint {
+  key: 'cn0_spread' | 'elevation_cn0' | 'position_jump' | 'delta_step' | string;
+  title: string;
+  status: 'no_indication' | 'indication' | 'unavailable';
+  detail: string;
+  values?: Record<string, number>;
+}
+
+/** One sky cell (5° elevation × 10° azimuth bins) over the window. */
+export interface GnssCell {
+  el_bin: number;
+  az_bin: number;
+  deficit_db: number | null;
+  n: number;
+  lock_ratio: number;
+  pr_res_rms: number | null;
+  class?: 'obstruction' | 'multipath';
+  thin?: boolean;
+  systems: string[];
+}
+
+export interface GnssCoverage {
+  observations: number;
+  poll_share: number;
+  history_share: number;
+  gaps: number;
+  largest_gap_s: number;
+  gap_s: number;
+  first_ns: number;
+  last_ns: number;
+}
+
+export interface GnssEnv {
+  window: GnssWindow;
+  learning: { ready: boolean; need_days: number; have_days: number; baseline_days: number; baseline_ns?: string };
+  current: {
+    t_ns: string;
+    locked: number;
+    groups: { group: GnssGroup; name: string; index_db: number | null; sats: number }[];
+  } | null;
+  active_event: GnssEvent | null;
+  events: GnssEvent[];
+  hints: GnssHint[];
+  sky: {
+    computed_ns: string;
+    cells: GnssCell[];
+    worst_cells: GnssCell[];
+    worst_sats: { system: string; sv: number; median_db: number; n: number }[];
+    coverage: GnssCoverage;
+    repeatability: { value: number; sats: number } | null;
+  } | null;
+  timeline: { bucket_s: number; series: ApiSeries[] };
+  thresholds: Record<string, number>;
+}
+
+/** The signal environment of a server, or null when the server has none (or it is private). */
+export const fetchGnssEnv = (id: number, window: GnssWindow) =>
+  getOptional<GnssEnv>(`/api/v1/servers/${id}/gnss-env?window=${window}`);
+/** One series of a device API metric (idx: the constellation, or "" for a single series). */
+export interface ApiSeries {
+  idx: string;
+  points: { t_ns: string; v: number }[];
+}
 export interface Alarm {
   id: number;
   name: string;
@@ -300,7 +468,7 @@ export function refclockMetric(snmp: Pick<Snmp, 'profile' | 'snapshot'> | null):
 }
 
 /** The parts of a card, each loaded by its own request. */
-export type Part = 'samples' | 'status' | 'comparison' | 'snmp' | 'reqrate' | 'refclock';
+export type Part = 'samples' | 'status' | 'comparison' | 'snmp' | 'reqrate' | 'refclock' | 'device_api';
 
 /**
  * Everything one card shows. A part is null when it has never been loaded
@@ -316,6 +484,12 @@ export interface CardData {
   reqrate: ReqRates | null;
   /** Numeric refclock offset points only (text points record changes as text and are ignored). */
   refclockOffset: { t_ns: string; ns: number }[] | null;
+  /** The device API snapshot (null: none, or no source). */
+  deviceApi?: DeviceApi | null;
+  /** Device API series of the last hour: antenna temperature, satellites used and mean C/N0 per constellation. */
+  apiTemp?: ApiSeries[] | null;
+  apiSats?: ApiSeries[] | null;
+  apiCn0?: ApiSeries[] | null;
   /** Parts whose latest request failed. */
   failed: Part[];
 }
@@ -342,14 +516,17 @@ export async function loadCard(s: ServerInfo, prev: CardData | null = null): Pro
   const keep = <K extends Part>(part: K, key: keyof CardData, o: Outcome<unknown>) => {
     if (o.ok) return o.value;
     failed.push(part);
-    return prev ? prev[key] : null;
+    return prev ? (prev[key] ?? null) : null;
   };
-  const [samples, status, comparison, snmp] = await Promise.all([
+  const [samples, status, comparison, snmp, deviceApi] = await Promise.all([
     attempt(getJSON<Sample[]>(`${base}/samples`), 'samples'),
     attempt(getJSON<Status>(`${base}/status`), 'status'),
     attempt(getJSON<Comparison>(`${base}/comparison`), 'comparison'),
     s.snmp
       ? attempt(getOptional<Snmp>(`${base}/snmp`), 'snmp')
+      : Promise.resolve({ ok: true as const, value: null }),
+    s.device_api
+      ? attempt(getOptional<DeviceApi>(`${base}/device-api`), 'device api')
       : Promise.resolve({ ok: true as const, value: null }),
   ]);
   const out: CardData = {
@@ -359,8 +536,27 @@ export async function loadCard(s: ServerInfo, prev: CardData | null = null): Pro
     snmp: keep('snmp', 'snmp', snmp) as Snmp | null,
     reqrate: null,
     refclockOffset: null,
+    deviceApi: keep('device_api', 'deviceApi', deviceApi) as DeviceApi | null,
+    apiTemp: null,
+    apiSats: null,
+    apiCn0: null,
     failed,
   };
+  const api = out.deviceApi;
+  if (api && !api.stale) {
+    const series = (key: string, want: boolean) =>
+      want
+        ? attempt(getJSON<{ series: ApiSeries[] }>(`${base}/device-api/metrics?key=${key}`), `device api ${key}`).then((o) =>
+            o.ok ? o.value.series : (prev?.[key === 'antenna_temp_c' ? 'apiTemp' : key === 'sats_used' ? 'apiSats' : 'apiCn0'] ?? null),
+          )
+        : Promise.resolve(null);
+    const snap = api.snapshot;
+    [out.apiTemp, out.apiSats, out.apiCn0] = await Promise.all([
+      series('antenna_temp_c', !!snap.antenna),
+      series('sats_used', !!snap.receiver?.satellites),
+      series('cn0_mean', !!snap.skyplot),
+    ]);
+  }
   if (out.snmp) {
     const ref = refclockMetric(out.snmp);
     const metrics = ref

@@ -318,7 +318,9 @@ test.describe('full screen and short addresses', () => {
       const area = (await page.getByTestId('face-area').boundingBox())!;
       const face = (await page.getByTestId('analog').boundingBox())!;
       const mid = (b: { x: number; width: number }) => b.x + b.width / 2;
-      expect(Math.abs(mid(hero) - mid(face))).toBeLessThanOrEqual(2);
+      // Phones: one column, the face centred on the hero. Wider: the controls
+      // column is beside the face, which is centred in its own area.
+      if (w < 720) expect(Math.abs(mid(hero) - mid(face))).toBeLessThanOrEqual(2);
       expect(Math.abs(mid(area) - mid(face))).toBeLessThanOrEqual(2);
     });
   }

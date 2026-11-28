@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -24,6 +25,7 @@ import (
 	"sixtopia.net/ticktrace/internal/adminsvc"
 	"sixtopia.net/ticktrace/internal/auth"
 	"sixtopia.net/ticktrace/internal/dashcfg"
+	"sixtopia.net/ticktrace/internal/deviceapi"
 	"sixtopia.net/ticktrace/internal/hostclock"
 	"sixtopia.net/ticktrace/internal/httpsec"
 	"sixtopia.net/ticktrace/internal/ntp"
@@ -38,6 +40,7 @@ const (
 	secCommunity = "comm-Secret-7f3a"
 	secAuthPass  = "auth-Passphrase-91c2"
 	secPrivPass  = "priv-Passphrase-44d8"
+	secAPIPass   = "api-Password-5be1"
 	newUserPW    = "saffron-harbour-lantern-quill"
 )
 
@@ -100,6 +103,22 @@ func (p *leakyPoller) Poll(_ context.Context, srv store.Server, t store.SNMPTarg
 		States:   []store.SNMPStateRow{{Key: "state", Value: 1, Label: leak}},
 		Snapshot: []byte(`{"model":"M400","octets":18446744073709551615,"note":` + string(quoted) + `}`),
 	}, nil
+}
+
+// leakyAPIPoller echoes the device API password (opened with the box, as
+// the real poller does) in the error, the partial notes, the certificate
+// error and the snapshot.
+type leakyAPIPoller struct{ box *secret.Box }
+
+func (p leakyAPIPoller) Poll(_ context.Context, t store.DeviceAPITarget) (deviceapi.Result, error) {
+	pt, err := p.box.Open(t.PasswordEnc, secret.AADFor(deviceapi.SecretTable, t.ServerID, deviceapi.FieldPassword))
+	if err != nil {
+		panic(err)
+	}
+	leak := "x " + string(pt)
+	return deviceapi.Result{AtNs: 1_700_000_000_000_000_000, Partial: []string{"sat " + leak},
+		TLS:      deviceapi.TLSInfo{FingerprintSHA256: strings.Repeat("ab", 32), ChainError: "x509 " + leak},
+		Snapshot: deviceapi.Snapshot{Module: "clk1", Receiver: &deviceapi.Receiver{OperationMode: leak}}}, errors.New("HTTP 500 " + leak)
 }
 
 // jsonText encodes v as a client would read it (no HTML escaping).
@@ -189,6 +208,10 @@ func adminEndpoints(server, link, text, user int64) []endpoint {
 		{"GET", sp("/snmp"), nil},
 		{"PUT", sp("/snmp"), map[string]any{"enabled": true, "version": "2c", "community": secCommunity}},
 		{"DELETE", sp("/snmp"), nil},
+		{"GET", sp("/api"), nil},
+		{"PUT", sp("/api"), map[string]any{"enabled": true, "username": "mon", "password": secAPIPass}},
+		{"POST", sp("/api/test"), nil},
+		{"DELETE", sp("/api"), nil},
 		{"POST", sp("/test"), nil},
 		{"POST", sp("/rate-reset"), nil},
 		{"GET", "/api/admin/comparison", nil},
@@ -1496,6 +1519,12 @@ func TestNoSecretsInResponses(t *testing.T) {
 	// "Test now" against a poller that echoes the credentials everywhere.
 	ok(c.do("POST", srvPath(v2, "/test"), nil))
 	ok(c.do("POST", srvPath(v3, "/test"), nil))
+	// The device API block, its test against a poller that echoes the
+	// password, and bad input carrying it.
+	ok(c.do("PUT", srvPath(v2, "/api"), map[string]any{"enabled": true, "username": "mon", "password": secAPIPass}))
+	ok(c.do("POST", srvPath(v2, "/api/test"), nil))
+	c.do("PUT", srvPath(v2, "/api"), map[string]any{"enabled": true, "username": secAPIPass + "\n", "password": secAPIPass, "base_url": "https://x:" + secAPIPass})
+	c.do("PUT", srvPath(v2, "/api"), map[string]any{"enabled": true, "username": "mon", "password": 42})
 
 	// Users and passwords.
 	bobR := ok(c.do("POST", "/api/admin/users", map[string]any{"username": "bob", "password": newUserPW, "current_password": goodPW}))
@@ -1592,7 +1621,7 @@ func TestNoSecretsInResponses(t *testing.T) {
 	ok(c.do("POST", "/api/admin/logout", nil))
 
 	// What must never appear anywhere.
-	always := []string{secCommunity, secAuthPass, secPrivPass, goodPW, otherPW, newUserPW, bobPW, "bob-bob-bob-bob-bob"}
+	always := []string{secCommunity, secAuthPass, secPrivPass, secAPIPass, goodPW, otherPW, newUserPW, bobPW, "bob-bob-bob-bob-bob"}
 	e.st.mu.Lock()
 	for _, u := range e.st.users {
 		always = append(always, u.PHC)

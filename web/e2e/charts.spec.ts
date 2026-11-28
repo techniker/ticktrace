@@ -170,7 +170,7 @@ test('compare page: the cursor tooltip lists every server; a legend entry hides 
 });
 
 for (const width of [1440, 400]) {
-  test(`compare page at ${width} px: the legend names the servers and stays clear of the caption`, async ({ page }) => {
+  test(`compare page at ${width} px: the legend names the servers and stays clear of the chart notes`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await page.goto('/compare');
     const overlay = page.getByTestId('chart-overlay');
@@ -185,7 +185,8 @@ for (const width of [1440, 400]) {
 
     const noOverlap = async () => {
       const l = (await legend.boundingBox())!;
-      const c = (await overlay.getByTestId('chart-caption').boundingBox())!;
+      // The caption is in the closed "About this chart" disclosure below the legend.
+      const c = (await overlay.locator('details.disclose').boundingBox())!;
       const plot = (await overlay.locator('.u-over').boundingBox())!;
       expect(l.y).toBeGreaterThanOrEqual(plot.y + plot.height - 1);
       expect(c.y).toBeGreaterThanOrEqual(l.y + l.height - 1);

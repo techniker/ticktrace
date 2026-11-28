@@ -1,0 +1,312 @@
+{
+ "output": {
+  "satellites": [
+   {
+    "azimuth": 236,
+    "cn-ratio": 35,
+    "elevation": 14,
+    "is-locked": true,
+    "pr-residual": 0,
+    "svno": 1,
+    "type": "GPS"
+   },
+   {
+    "azimuth": 243,
+    "cn-ratio": 41,
+    "elevation": 5,
+    "is-locked": true,
+    "pr-residual": 0,
+    "svno": 2,
+    "type": "GPS"
+   },
+   {
+    "azimuth": 239,
+    "cn-ratio": 22,
+    "elevation": 86,
+    "is-locked": true,
+    "pr-residual": 0,
+    "svno": 3,
+    "type": "GPS"
+   },
+   {
+    "azimuth": 263,
+    "cn-ratio": 40,
+    "elevation": 47,
+    "is-locked": true,
+    "pr-residual": 0,
+    "svno": 8,
+    "type": "GPS"
+   },
+   {
+    "azimuth": 87,
+    "cn-ratio": 32,
+    "elevation": 80,
+    "is-locked": true,
+    "pr-residual": 0,
+    "svno": 10,
+    "type": "GPS"
+   },
+   {
+    "azimuth": 285,
+    "cn-ratio": 18,
+    "elevation": 71,
+    "is-locked": false,
+    "pr-residual": 0,
+    "svno": 14,
+    "type": "GPS"
+   },
+   {
+    "azimuth": 100,
+    "cn-ratio": 0,
+    "elevation": 53,
+    "is-locked": false,
+    "pr-residual": 0,
+    "svno": 17,
+    "type": "GPS"
+   },
+   {
+    "azimuth": 79,
+    "cn-ratio": 0,
+    "elevation": 65,
+    "is-locked": false,
+    "pr-residual": 0,
+    "svno": 22,
+    "type": "GPS"
+   },
+   {
+    "azimuth": 111,
+    "cn-ratio": 13,
+    "elevation": 17,
+    "is-locked": true,
+    "pr-residual": 0,
+    "svno": 24,
+    "type": "GPS"
+   },
+   {
+    "azimuth": 95,
+    "cn-ratio": 26,
+    "elevation": 47,
+    "is-locked": true,
+    "pr-residual": 0,
+    "svno": 27,
+    "type": "GPS"
+   },
+   {
+    "azimuth": 241,
+    "cn-ratio": 39,
+    "elevation": 56,
+    "is-locked": true,
+    "pr-residual": 0,
+    "svno": 32,
+    "type": "GPS"
+   },
+   {
+    "azimuth": 335,
+    "cn-ratio": 36,
+    "elevation": 80,
+    "is-locked": true,
+    "pr-residual": 0,
+    "svno": 3,
+    "type": "GALILEO"
+   },
+   {
+    "azimuth": 53,
+    "cn-ratio": 0,
+    "elevation": 68,
+    "is-locked": false,
+    "pr-residual": 0,
+    "svno": 7,
+    "type": "GALILEO"
+   },
+   {
+    "azimuth": 35,
+    "cn-ratio": 35,
+    "elevation": 41,
+    "is-locked": true,
+    "pr-residual": 0,
+    "svno": 8,
+    "type": "GALILEO"
+   },
+   {
+    "azimuth": 255,
+    "cn-ratio": 39,
+    "elevation": 26,
+    "is-locked": true,
+    "pr-residual": 0,
+    "svno": 13,
+    "type": "GALILEO"
+   },
+   {
+    "azimuth": 332,
+    "cn-ratio": 31,
+    "elevation": 50,
+    "is-locked": true,
+    "pr-residual": 0,
+    "svno": 15,
+    "type": "GALILEO"
+   },
+   {
+    "azimuth": 249,
+    "cn-ratio": 42,
+    "elevation": 53,
+    "is-locked": true,
+    "pr-residual": 0,
+    "svno": 18,
+    "type": "GALILEO"
+   },
+   {
+    "azimuth": 99,
+    "cn-ratio": 21,
+    "elevation": 50,
+    "is-locked": true,
+    "pr-residual": 0,
+    "svno": 21,
+    "type": "GALILEO"
+   },
+   {
+    "azimuth": 103,
+    "cn-ratio": 21,
+    "elevation": 14,
+    "is-locked": true,
+    "pr-residual": 0,
+    "svno": 23,
+    "type": "GALILEO"
+   },
+   {
+    "azimuth": 222,
+    "cn-ratio": 31,
+    "elevation": 2,
+    "is-locked": true,
+    "pr-residual": 0,
+    "svno": 26,
+    "type": "GALILEO"
+   },
+   {
+    "azimuth": 121,
+    "cn-ratio": 0,
+    "elevation": 71,
+    "is-locked": false,
+    "pr-residual": 0,
+    "svno": 31,
+    "type": "GALILEO"
+   },
+   {
+    "azimuth": 171,
+    "cn-ratio": 0,
+    "elevation": 26,
+    "is-locked": false,
+    "pr-residual": 0,
+    "svno": 32,
+    "type": "GALILEO"
+   },
+   {
+    "azimuth": 173,
+    "cn-ratio": 0,
+    "elevation": 35,
+    "is-locked": false,
+    "pr-residual": 0,
+    "svno": 33,
+    "type": "GALILEO"
+   },
+   {
+    "azimuth": 286,
+    "cn-ratio": 42,
+    "elevation": 17,
+    "is-locked": true,
+    "pr-residual": 0,
+    "svno": 5,
+    "type": "GLONASS"
+   },
+   {
+    "azimuth": 49,
+    "cn-ratio": 42,
+    "elevation": 35,
+    "is-locked": true,
+    "pr-residual": 0,
+    "svno": 6,
+    "type": "GLONASS"
+   },
+   {
+    "azimuth": 263,
+    "cn-ratio": 30,
+    "elevation": 86,
+    "is-locked": true,
+    "pr-residual": 0,
+    "svno": 7,
+    "type": "GLONASS"
+   },
+   {
+    "azimuth": 159,
+    "cn-ratio": 15,
+    "elevation": 44,
+    "is-locked": true,
+    "pr-residual": 0,
+    "svno": 12,
+    "type": "GLONASS"
+   },
+   {
+    "azimuth": 128,
+    "cn-ratio": 16,
+    "elevation": 65,
+    "is-locked": true,
+    "pr-residual": 0,
+    "svno": 13,
+    "type": "GLONASS"
+   },
+   {
+    "azimuth": 139,
+    "cn-ratio": 31,
+    "elevation": 26,
+    "is-locked": true,
+    "pr-residual": 0,
+    "svno": 14,
+    "type": "GLONASS"
+   },
+   {
+    "azimuth": 133,
+    "cn-ratio": 42,
+    "elevation": 68,
+    "is-locked": true,
+    "pr-residual": 0,
+    "svno": 20,
+    "type": "GLONASS"
+   },
+   {
+    "azimuth": 42,
+    "cn-ratio": 42,
+    "elevation": 17,
+    "is-locked": true,
+    "pr-residual": 0,
+    "svno": 21,
+    "type": "GLONASS"
+   },
+   {
+    "azimuth": 51,
+    "cn-ratio": 13,
+    "elevation": 56,
+    "is-locked": true,
+    "pr-residual": 0,
+    "svno": 22,
+    "type": "GLONASS"
+   },
+   {
+    "azimuth": 355,
+    "cn-ratio": 0,
+    "elevation": 14,
+    "is-locked": false,
+    "pr-residual": 0,
+    "svno": 23,
+    "type": "GLONASS"
+   },
+   {
+    "azimuth": 41,
+    "cn-ratio": 31,
+    "elevation": 8,
+    "is-locked": true,
+    "pr-residual": 0,
+    "svno": 255,
+    "type": "GLONASS"
+   }
+  ]
+ }
+}

@@ -21,7 +21,7 @@
 //
 // Self-contained apart from colour.ts so that Node can load it directly.
 
-import { VISIONS, contrastRatio, minPairwise } from './colour.ts';
+import { VISIONS, ciede2000, contrastRatio, linearToLab, minPairwise, simulateLinear } from './colour.ts';
 import type { ThemeName, ThemeTokens } from './palette.ts';
 
 /**
@@ -62,12 +62,25 @@ export const NORMAL_MIN_DE00 = 15;
  */
 export const CVD_FULL_MIN_DE00 = 8;
 export const SERIES_MIN_CONTRAST = 3;
+
+/**
+ * Sequential palette (the sky map): neighbouring steps at least this far
+ * apart (ΔE00) under normal vision and every simulation, and the first step
+ * this far from the surface. Engineering judgement, as CVD_FULL_MIN_DE00:
+ * filled cells are larger than lines, and every cell's value is in its
+ * tooltip and the worst cells are listed as text.
+ */
+export const SEQ_STEP_MIN_DE00 = 8;
+/** The strongest sequential step against the surface (SC 1.4.11). */
+export const SEQ_LAST_MIN_CONTRAST = 3;
 export const TEXT_MIN_CONTRAST = 4.5;
 export const SWATCH_MIN_CONTRAST = 3;
 
 export interface PaletteInput {
   series: Record<ThemeName, readonly string[]>;
   tokens: Record<ThemeName, ThemeTokens>;
+  /** The sequential palette (sky map), checked when given. */
+  sequential?: Record<ThemeName, readonly string[]>;
 }
 
 export interface CheckResult {
@@ -174,6 +187,8 @@ export function checkPalette(p: PaletteInput, css?: string): CheckResult {
     }
   }
 
+  if (p.sequential) checkSequential(p.sequential, p.tokens, failures, report);
+
   if (css !== undefined) {
     const blocks = parseThemeCss(css);
     const want: [string, Block, ThemeTokens][] = [
@@ -191,4 +206,41 @@ export function checkPalette(p: PaletteInput, css?: string): CheckResult {
   }
 
   return { ok: failures.length === 0, failures, report };
+}
+
+function checkSequential(
+  seq: Record<ThemeName, readonly string[]>,
+  tokens: Record<ThemeName, ThemeTokens>,
+  failures: string[],
+  report: string[],
+): void {
+  for (const t of THEMES) {
+    const c = seq[t];
+    const bg = tokens[t].surface;
+    if (c.length < 3) {
+      failures.push(`${t} sequential palette has ${c.length} steps, fewer than 3`);
+      continue;
+    }
+    report.push(`${t}: sequential palette on ${bg} (steps ΔE00 ≥ ${SEQ_STEP_MIN_DE00}, last ≥ ${SEQ_LAST_MIN_CONTRAST}:1)`);
+    const last = contrastRatio(c[c.length - 1], bg);
+    report.push(`  last step ${c[c.length - 1]} ${f2(last)}:1`);
+    if (last < SEQ_LAST_MIN_CONTRAST)
+      failures.push(`${t} sequential ${c[c.length - 1]} is ${f2(last)}:1 on ${bg}, below ${SEQ_LAST_MIN_CONTRAST}:1`);
+    for (const v of VISIONS) {
+      const labs = c.map((h) => linearToLab(simulateLinear(h, v)));
+      const surf = linearToLab(simulateLinear(bg, v));
+      const steps = labs.slice(1).map((l, i) => ciede2000(labs[i], l));
+      report.push(`  ${v.padEnd(12)} L ${labs.map((l) => l[0].toFixed(1)).join(' ')}  ΔE00 ${steps.map(f2).join(' ')}`);
+      const dir = Math.sign(labs[labs.length - 1][0] - labs[0][0]);
+      for (let i = 1; i < labs.length; i++) {
+        if (Math.sign(labs[i][0] - labs[i - 1][0]) !== dir || dir === 0)
+          failures.push(`${t} sequential ${c[i - 1]} → ${c[i]} breaks the lightness order under ${v}`);
+        if (steps[i - 1] < SEQ_STEP_MIN_DE00)
+          failures.push(`${t} sequential ${c[i - 1]} and ${c[i]} are ΔE00 ${f2(steps[i - 1])} apart under ${v}, below ${SEQ_STEP_MIN_DE00}`);
+      }
+      const first = ciede2000(surf, labs[0]);
+      if (first < SEQ_STEP_MIN_DE00)
+        failures.push(`${t} sequential ${c[0]} is ΔE00 ${f2(first)} from the surface under ${v}, below ${SEQ_STEP_MIN_DE00}`);
+    }
+  }
 }

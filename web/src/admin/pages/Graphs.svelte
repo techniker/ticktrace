@@ -1,4 +1,5 @@
 <script lang="ts">
+  import EmptyState from '../../lib/ui/EmptyState.svelte';
   // Graphs: the definitions behind the embeddable PNGs. The list
   // (/admin/graphs), a new one (/admin/graphs/new) and one definition with
   // its preview, embed snippet, rename and removal (/admin/graphs/<slug>).
@@ -208,26 +209,27 @@
     <p class="adm-muted" data-testid="graphs-empty">No graph yet. Add the first one.</p>
   {:else}
     <div class="adm-table-wrap">
-      <table class="adm-table" data-testid="graphs-table">
+      <table class="adm-table" data-stack data-testid="graphs-table">
         <thead>
           <tr><th>Slug</th><th>Type</th><th>Title</th><th>Servers</th><th>Default range</th><th>Public</th><th>Embed address</th></tr>
         </thead>
         <tbody>
           {#each list.graphs as g (g.id)}
             <tr data-testid="graph-row-{g.slug}">
-              <td>
+              <td data-head>
                 {#if g.slug === 'new'}{g.slug}{:else}<a href="/admin/graphs/{g.slug}">{g.slug}</a>{/if}
               </td>
-              <td>{typeLabel(g.type)}</td>
-              <td class="wrap">{g.title}</td>
-              <td class="wrap">{g.server_ids.map(label).join(', ')}</td>
-              <td>{g.default_range}</td>
-              <td>{g.public ? 'yes' : 'no'}</td>
-              <td class="wrap">
+              <td data-label="Type">{typeLabel(g.type)}</td>
+              <td class="wrap" data-label="Title">{g.title}</td>
+              <td class="wrap" data-label="Servers">{g.server_ids.map(label).join(', ')}</td>
+              <td data-label="Default range">{g.default_range}</td>
+              <td data-label="Public">{g.public ? 'yes' : 'no'}</td>
+              <td class="wrap" data-label="Embed address">
                 {#if g.public}
                   <a href={g.url} target="_blank" rel="noopener">{g.url}</a>
                 {:else}
-                  <span class="adm-muted">{g.url} (not served: not public)</span>
+                  <span class="adm-muted">{g.url}</span>
+                  <span class="adm-tag" title="not served: not public">private</span><span class="sr-only"> (not served: not public)</span>
                 {/if}
               </td>
             </tr>
@@ -267,6 +269,8 @@
     {#if note}<p class="adm-msg" data-kind="ok" role="status" data-testid="graph-note">{note}</p>{/if}
     {#if notice}<p class="adm-msg" data-kind="warn" role="status" data-testid="graph-notice">{notice}</p>{/if}
 
+    <div class="adm-split">
+      <div class="adm-maincol">
     {#key `${graph.id}/${formRun}`}
       <section class="adm-panel" aria-labelledby="gr-h-fields">
         <h2 id="gr-h-fields">Definition</h2>
@@ -274,6 +278,54 @@
       </section>
     {/key}
 
+    <section class="adm-panel" aria-labelledby="gr-h-rename">
+      <h2 id="gr-h-rename">Rename</h2>
+      <p class="adm-msg" data-kind="warn" role="note" data-testid="graph-rename-warning">
+        The slug is the image’s address. After a rename the old address {graph.url} answers “not found” at once: every page
+        that embeds it shows a broken image until its snippet is updated.
+      </p>
+      {#if renameStale}
+        <div class="adm-msg" data-kind="error" role="alert" data-testid="graph-rename-stale">
+          <p>This graph was changed by someone else. Reload and try again.</p>
+          <div class="adm-actions">
+            <button class="adm-btn" data-kind="plain" type="button" onclick={reload}>Reload</button>
+          </div>
+        </div>
+      {/if}
+      <form
+        class="adm-form"
+        method="post"
+        novalidate
+        onsubmit={(e) => {
+          e.preventDefault();
+          slugError = null;
+          if (newSlug.trim() === graph?.slug) slugError = 'This is the current slug.';
+          else renaming = true;
+        }}
+      >
+        <Field id="gr-new-slug" label="New slug" error={slugError} hint="Lower-case letters, digits and hyphens, at most 64.">
+          {#snippet children(a)}
+            <input {...a} type="text" autocomplete="off" autocapitalize="none" spellcheck="false" bind:value={newSlug} />
+          {/snippet}
+        </Field>
+        <div class="adm-actions">
+          <button class="adm-btn" data-kind="plain" type="submit" disabled={renameStale} data-testid="graph-rename">Rename…</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="adm-panel" aria-labelledby="gr-h-delete">
+      <h2 id="gr-h-delete">Delete</h2>
+      <p class="adm-muted">Removes the definition. Its address answers “not found” from then on; no measurement is deleted.</p>
+      <div class="adm-actions">
+        <button class="adm-btn" data-kind="danger" type="button" onclick={() => ((deleting = true), (deleteError = null))} data-testid="graph-delete">
+          Delete graph
+        </button>
+      </div>
+    </section>
+
+      </div>
+      <div class="adm-aside">
     <section class="adm-panel" aria-labelledby="gr-h-preview">
       <h2 id="gr-h-preview">Preview</h2>
       <p class="adm-muted">
@@ -334,51 +386,8 @@
       {/if}
     </section>
 
-    <section class="adm-panel" aria-labelledby="gr-h-rename">
-      <h2 id="gr-h-rename">Rename</h2>
-      <p class="adm-msg" data-kind="warn" role="note" data-testid="graph-rename-warning">
-        The slug is the image’s address. After a rename the old address {graph.url} answers “not found” at once: every page
-        that embeds it shows a broken image until its snippet is updated.
-      </p>
-      {#if renameStale}
-        <div class="adm-msg" data-kind="error" role="alert" data-testid="graph-rename-stale">
-          <p>This graph was changed by someone else. Reload and try again.</p>
-          <div class="adm-actions">
-            <button class="adm-btn" data-kind="plain" type="button" onclick={reload}>Reload</button>
-          </div>
-        </div>
-      {/if}
-      <form
-        class="adm-form"
-        method="post"
-        novalidate
-        onsubmit={(e) => {
-          e.preventDefault();
-          slugError = null;
-          if (newSlug.trim() === graph?.slug) slugError = 'This is the current slug.';
-          else renaming = true;
-        }}
-      >
-        <Field id="gr-new-slug" label="New slug" error={slugError} hint="Lower-case letters, digits and hyphens, at most 64.">
-          {#snippet children(a)}
-            <input {...a} type="text" autocomplete="off" autocapitalize="none" spellcheck="false" bind:value={newSlug} />
-          {/snippet}
-        </Field>
-        <div class="adm-actions">
-          <button class="adm-btn" data-kind="plain" type="submit" disabled={renameStale} data-testid="graph-rename">Rename…</button>
-        </div>
-      </form>
-    </section>
-
-    <section class="adm-panel" aria-labelledby="gr-h-delete">
-      <h2 id="gr-h-delete">Delete</h2>
-      <p class="adm-muted">Removes the definition. Its address answers “not found” from then on; no measurement is deleted.</p>
-      <div class="adm-actions">
-        <button class="adm-btn" data-kind="danger" type="button" onclick={() => ((deleting = true), (deleteError = null))} data-testid="graph-delete">
-          Delete graph
-        </button>
       </div>
-    </section>
+    </div>
 
     <Confirm
       open={renaming}
@@ -409,13 +418,12 @@
     </Confirm>
   {/if}
 {:else}
-  <h1>Not found</h1>
-  <p><a href="/admin/graphs">Back to the graphs</a></p>
+  <EmptyState title="Not found" href="/admin/graphs" linkText="Back to the graphs">There is no such graphs page.</EmptyState>
 {/if}
 
 <style>
   .preview {
-    margin-top: 0.75rem;
+    margin-top: var(--sp-3);
     min-height: 3rem;
   }
   .preview img {
@@ -423,12 +431,14 @@
     max-width: 100%;
     height: auto;
     border: 1px solid var(--rule);
+    border-radius: var(--radius-sm);
   }
   .preview img[hidden] {
     display: none;
   }
   .adm-btn[aria-pressed='true'] {
-    border-color: var(--text);
+    border-color: var(--accent);
     color: var(--text);
+    box-shadow: inset 0 -2px 0 var(--accent);
   }
 </style>

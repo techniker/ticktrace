@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"sixtopia.net/ticktrace/internal/dashcfg"
+	"sixtopia.net/ticktrace/internal/deviceapi"
 	"sixtopia.net/ticktrace/internal/graph"
 	"sixtopia.net/ticktrace/internal/scheduler"
 	"sixtopia.net/ticktrace/internal/snmp/meinberg"
@@ -35,6 +36,8 @@ type DataStore interface {
 	}, error)
 	GetSNMPTarget(ctx context.Context, serverID int64) (store.SNMPTarget, bool, error)
 	LatestSNMPSnapshot(ctx context.Context, serverID int64) (atNs int64, profile string, snapshot []byte, ok bool, err error)
+	GetDeviceAPITarget(ctx context.Context, serverID int64) (store.DeviceAPITarget, bool, error)
+	DeviceAPIMetricSeries(ctx context.Context, serverID int64, key, idx string, all bool, fromNs, toNs int64) ([]store.DeviceAPIPoint, error)
 }
 
 // Stats computes stability statistics; *statsapi.Service implements it
@@ -411,12 +414,22 @@ func (l *loader) device(ctx context.Context, ty graph.Type, servers []shown, w g
 		ms     []graph.MetricSeries
 		sats   []graph.SatSeries
 	)
+	apiUsed, snmpUsed := false, false
 	for _, s := range servers {
 		t, ok, err := l.st.GetSNMPTarget(ctx, s.ID)
 		if err != nil {
 			return nil, nil, fmt.Errorf("graph data: snmp target: %w", err)
 		}
 		if !ok {
+			// Temperature and satellites can come from the device API
+			// instead (a microSync has no SNMP temperature).
+			if ty == graph.TypeTemperature || ty == graph.TypeSatellites {
+				used, err := l.apiDevice(ctx, ty, s, w, &labels, &ms, &sats)
+				if err != nil {
+					return nil, nil, err
+				}
+				apiUsed = apiUsed || used
+			}
 			continue
 		}
 		iv := float64(t.PollIntervalS)
@@ -449,7 +462,14 @@ func (l *loader) device(ctx context.Context, ty graph.Type, servers []shown, w g
 				return nil, nil, err
 			}
 			if !ok || snap.Profile != meinberg.ProfileLTNG {
-				continue // only the LANTIME NG MIB has a temperature object
+				// Only the LANTIME NG MIB has a temperature object; the
+				// device API may have the antenna's.
+				used, err := l.apiDevice(ctx, ty, s, w, &labels, &ms, &sats)
+				if err != nil {
+					return nil, nil, err
+				}
+				apiUsed = apiUsed || used
+				continue
 			}
 			rows, err := l.metric(ctx, t, keyLTNGTemp, "0", w)
 			if err != nil {
@@ -457,6 +477,7 @@ func (l *loader) device(ctx context.Context, ty graph.Type, servers []shown, w g
 			}
 			ms = append(ms, graph.MetricSeriesFrom(s.Label, rows, iv))
 			labels = append(labels, s.Label)
+			snmpUsed = true
 		case graph.TypeSatellites:
 			ss, err := l.satellites(ctx, s, t, w)
 			if err != nil {
@@ -465,6 +486,13 @@ func (l *loader) device(ctx context.Context, ty graph.Type, servers []shown, w g
 			sats = append(sats, ss...)
 			if len(ss) > 0 {
 				labels = append(labels, s.Label)
+				snmpUsed = true
+			} else {
+				used, err := l.apiDevice(ctx, ty, s, w, &labels, &ms, &sats)
+				if err != nil {
+					return nil, nil, err
+				}
+				apiUsed = apiUsed || used
 			}
 		}
 		if len(labels) > before {
@@ -483,9 +511,77 @@ func (l *loader) device(ctx context.Context, ty graph.Type, servers []shown, w g
 	case graph.TypeRefclockOffset:
 		return graph.RefclockData{Series: ms}, labels, nil
 	case graph.TypeTemperature:
-		return graph.TemperatureData{Series: ms}, labels, nil
+		return graph.TemperatureData{Series: ms, Source: deviceSource(snmpUsed, apiUsed)}, labels, nil
 	}
-	return graph.SatellitesData{Series: sats}, labels, nil
+	return graph.SatellitesData{Series: sats, Source: deviceSource(snmpUsed, apiUsed)}, labels, nil
+}
+
+// deviceSource names where the device series of a graph came from.
+func deviceSource(snmp, api bool) string {
+	switch {
+	case api && snmp:
+		return graph.SourceMixed
+	case api:
+		return graph.SourceAPI
+	}
+	return ""
+}
+
+// apiDevice adds the device API series of server s for a temperature or
+// satellites graph: the antenna board temperature (when the antenna group
+// is public), or the satellites used and in view over all constellations
+// (when the receiver group is public). It reports whether it added one.
+func (l *loader) apiDevice(ctx context.Context, ty graph.Type, s shown, w graph.Window, labels *[]string,
+	ms *[]graph.MetricSeries, sats *[]graph.SatSeries) (bool, error) {
+	t, ok, err := l.st.GetDeviceAPITarget(ctx, s.ID)
+	if err != nil {
+		return false, fmt.Errorf("graph data: device api target: %w", err)
+	}
+	if !ok {
+		return false, nil
+	}
+	iv := float64(deviceapi.IntervalS(t.PollIntervalS))
+	read := func(key, idx string) ([]graph.MetricPoint, error) {
+		rows, err := l.st.DeviceAPIMetricSeries(ctx, s.ID, key, idx, false, w.FromNs, w.ToNs)
+		if err != nil {
+			return nil, fmt.Errorf("graph data: device api metric %s: %w", key, err)
+		}
+		pts := make([]graph.MetricPoint, len(rows))
+		for i, r := range rows {
+			pts[i] = graph.MetricPoint{TNs: r.AtNs, V: r.Value}
+		}
+		return pts, nil
+	}
+	switch ty {
+	case graph.TypeTemperature:
+		if !t.PublicAntenna {
+			return false, nil
+		}
+		pts, err := read(deviceapi.MetricAntennaTempC, "")
+		if err != nil {
+			return false, err
+		}
+		label := s.Label + " antenna"
+		*ms = append(*ms, graph.MetricSeries{Label: label, Points: pts, IntervalS: iv})
+		*labels = append(*labels, label)
+		return true, nil
+	case graph.TypeSatellites:
+		if !t.PublicReceiver {
+			return false, nil
+		}
+		used, err := read(deviceapi.MetricSatsUsed, "total")
+		if err != nil {
+			return false, err
+		}
+		view, err := read(deviceapi.MetricSatsInView, "total")
+		if err != nil {
+			return false, err
+		}
+		*sats = append(*sats, graph.SatSeries{Label: s.Label, Good: used, InView: view, IntervalS: iv})
+		*labels = append(*labels, s.Label)
+		return true, nil
+	}
+	return false, nil
 }
 
 // satellites reads the good / in-view counts of each satellite receiver of

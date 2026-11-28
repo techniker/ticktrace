@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"net/netip"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -488,6 +489,49 @@ func TestMigrationsDownThenUp(t *testing.T) {
 	require.Equal(t, 2, n)
 	_, err = s.pool.Exec(ctx, `INSERT INTO server (host, label, interval_s) VALUES ('bad.example', 'bad', 3)`)
 	require.Error(t, err)
+
+	// 0014 alone: down drops the three device API tables, up recreates
+	// them (and the hypertable); applying the up statements a second time
+	// changes nothing.
+	const apiTables = `('device_api_target','device_api_latest','device_api_metric')`
+	_, err = p.DownTo(ctx, 13)
+	require.NoError(t, err)
+	require.NoError(t, s.pool.QueryRow(ctx, `SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_name IN `+apiTables).Scan(&n))
+	require.Equal(t, 0, n)
+	_, err = p.Up(ctx)
+	require.NoError(t, err)
+	require.NoError(t, s.pool.QueryRow(ctx, `SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_name IN `+apiTables).Scan(&n))
+	require.Equal(t, 3, n)
+	require.NoError(t, s.pool.QueryRow(ctx, `SELECT count(*) FROM timescaledb_information.hypertables WHERE hypertable_name='device_api_metric'`).Scan(&n))
+	require.Equal(t, 1, n)
+	up, err := fs.ReadFile(mustSub(), "0014_device_api.sql")
+	require.NoError(t, err)
+	upSQL := string(up)
+	upSQL = upSQL[:strings.Index(upSQL, "-- +goose Down")]
+	_, err = s.pool.Exec(ctx, upSQL)
+	require.NoError(t, err, "0014 up is idempotent")
+
+	// 0015 alone: down drops the signal environment tables and the group
+	// column, up recreates them; the up statements are idempotent.
+	const gnssTables = `('gnss_obs','gnss_history_file','gnss_baseline','gnss_env_state','gnss_event','gnss_env_map')`
+	_, err = p.DownTo(ctx, 14)
+	require.NoError(t, err)
+	require.NoError(t, s.pool.QueryRow(ctx, `SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_name IN `+gnssTables).Scan(&n))
+	require.Equal(t, 0, n)
+	require.NoError(t, s.pool.QueryRow(ctx, `SELECT count(*) FROM information_schema.columns WHERE table_name='device_api_target' AND column_name='public_signal_env'`).Scan(&n))
+	require.Equal(t, 0, n)
+	_, err = p.Up(ctx)
+	require.NoError(t, err)
+	require.NoError(t, s.pool.QueryRow(ctx, `SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_name IN `+gnssTables).Scan(&n))
+	require.Equal(t, 6, n)
+	require.NoError(t, s.pool.QueryRow(ctx, `SELECT count(*) FROM timescaledb_information.hypertables WHERE hypertable_name='gnss_obs'`).Scan(&n))
+	require.Equal(t, 1, n)
+	up, err = fs.ReadFile(mustSub(), "0015_gnss_env.sql")
+	require.NoError(t, err)
+	upSQL = string(up)
+	upSQL = upSQL[:strings.Index(upSQL, "-- +goose Down")]
+	_, err = s.pool.Exec(ctx, upSQL)
+	require.NoError(t, err, "0015 up is idempotent")
 }
 
 func TestInsertCycleRejectedRowsStoreNullsNotZeros(t *testing.T) {

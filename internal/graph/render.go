@@ -18,6 +18,7 @@ import (
 	"gonum.org/v1/plot/vg/draw"
 	"gonum.org/v1/plot/vg/vgimg"
 
+	"sixtopia.net/ticktrace/internal/scheduler"
 	"sixtopia.net/ticktrace/internal/stats"
 )
 
@@ -146,6 +147,19 @@ func joinRuns(pts []pt, cad float64) (runs [][]pt, missing int) {
 		runs = append(runs, cur)
 	}
 	return runs, missing
+}
+
+// gapStep is the largest spacing (s) of raw θ/Δ points that still counts as
+// consecutive. A sample is stamped with the time of its burst's
+// minimum-delay request, so below one epoch neighbours can be up to twice
+// the interval apart without a probe missing; at an epoch or more the burst
+// spread is small against the interval and 1.5× applies (transform.ts
+// gapStepS).
+func gapStep(cadence float64) float64 {
+	if cadence < float64(scheduler.EpochS) {
+		return 2 * cadence
+	}
+	return 1.5 * cadence
 }
 
 // cadence is the expected spacing (s) of points: the configured interval or
@@ -290,7 +304,7 @@ func buildTime(series []TimeSeries, sym string, bands bool) *chart {
 				pts = append(pts, q)
 				groups = append(groups, p.Group)
 			}
-			maxStep = 1.5 * cadence(xs, ts.IntervalS)
+			maxStep = gapStep(cadence(xs, ts.IntervalS))
 			if last != nil {
 				le.label += ": last " + FormatUncertain(last.ValueNs, last.UNs)
 			}
@@ -539,7 +553,14 @@ func (r *Renderer) build(def Definition, win Window, data Data) (*chart, error) 
 		if integral(sets) {
 			c.floor = 1
 		}
-		c.notes = []string{"Device temperature as reported over SNMP, in °C."}
+		switch d.Source {
+		case SourceAPI:
+			c.notes = []string{"Antenna board temperature as reported by the device's REST API (meinbergOS), in °C."}
+		case SourceMixed:
+			c.notes = []string{"Device temperature as reported over SNMP, and antenna board temperature (lines named \"antenna\") from the device's REST API, in °C."}
+		default:
+			c.notes = []string{"Device temperature as reported over SNMP, in °C."}
+		}
 	case SatellitesData:
 		var labels []string
 		var sets [][]MetricPoint
@@ -558,9 +579,16 @@ func (r *Renderer) build(def Definition, win Window, data Data) (*chart, error) 
 		}
 		c, _ = buildSimple(true, labels, sets, iv, dashes, colours)
 		c.yKind, c.floor, c.yLabel, c.yShort = axisPlain, 1, "satellites", "sats"
-		note := "Satellites reported by the receiver over SNMP: good (usable, solid) and in view (dashed)."
+		via := "over SNMP"
+		switch d.Source {
+		case SourceAPI:
+			via = "by the device's REST API (good: used for the solution, all constellations)"
+		case SourceMixed:
+			via = "over SNMP or by the device's REST API (good: used for the solution)"
+		}
+		note := "Satellites reported by the receiver " + via + ": good (usable, solid) and in view (dashed)."
 		if len(d.Series) > 1 {
-			note = "Satellites reported by each receiver over SNMP: good (usable) and in view, one line style each as named in the legend."
+			note = "Satellites reported by each receiver " + via + ": good (usable) and in view, one line style each as named in the legend."
 		}
 		c.notes = []string{note}
 	case StabilityData:

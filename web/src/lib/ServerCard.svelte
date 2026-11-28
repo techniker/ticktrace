@@ -1,58 +1,28 @@
 <script lang="ts">
-  // One server, compact: the latest sample (θ ± u, δ, root distance, LI,
-  // stratum, refid), status, Δ against the comparison base and a θ chart
-  // with its ± u band for the last hour. For Meinberg devices with an SNMP
-  // snapshot, a row of device status chips (text always with the colour)
-  // and, collapsed by default, the full device block. Fields the API omits
-  // (hidden identifiers or position) are not shown at all.
+  // One server on the dashboard, as a summary: name and status, θ ± u, Δ
+  // against the comparison base, the protocol fields and the θ chart of
+  // the last hour. With device data (SNMP snapshot or a fresh meinbergOS
+  // API snapshot) a row of state chips and at most three metric chips, and
+  // a device section, collapsed by default and remembered per server for
+  // the session, with the key device facts. The server page has the full
+  // view; "Full details" leads there. Fields the API omits (private
+  // groups, hidden identifiers or position) are not shown at all.
   import { onMount } from 'svelte';
   import type { CardData, Part, ServerInfo } from './api';
-  import {
-    alarmDescShown,
-    familyLabel,
-    latestDelta,
-    latestSample,
-    ptpAccuracyText,
-    ptpSourceText,
-    ptpTone,
-    sortByT,
-    syncTone,
-  } from './card';
-  import CardChart from './charts/CardChart.svelte';
-  import { rateSeries, refclockSeries, thetaSeries } from './charts/card';
-  import {
-    formatCount,
-    formatDurationS,
-    formatExactNs,
-    formatRange,
-    formatSig,
-    formatUncertain,
-    liMeaning,
-    nsToMs,
-    relTime,
-    utcString,
-  } from './format';
-  import { toneShape } from './status';
+  import { familyLabel, latestSample, ptpAccuracyText, sortByT } from './card';
+  import { CARD_METRIC_CHIPS, deviceFacts } from './devicefacts';
+  import { freshApi, satSystems, systemName } from './deviceapi';
+  import { nsToMs, relTime, utcString } from './format';
+  import LiveReadout from './server/LiveReadout.svelte';
+  import { toneShape, type Tone } from './status';
   import StatusBadge from './StatusBadge.svelte';
+  import Chip from './ui/Chip.svelte';
 
-  // startOpen: the initial state of the device block (tests render it open; the page restores the remembered state on mount).
+  // startOpen: the initial state of the device section (tests render it open; the page restores the remembered state on mount).
   let { server, data, now, startOpen = false }: { server: ServerInfo; data: CardData | null; now: number; startOpen?: boolean } = $props();
 
-  const samples = $derived(data?.samples ? sortByT(data.samples) : []);
-  const last = $derived(latestSample(samples));
+  const last = $derived(data?.samples ? latestSample(sortByT(data.samples)) : null);
   const lastMs = $derived(last ? nsToMs(last.t_ns) : 0);
-  const delta = $derived(latestDelta(server, data?.comparison ?? null));
-  const theta = $derived(thetaSeries(samples, server.interval_s));
-  // The range is shown at the resolution of the largest u in the window.
-  const thetaRange = $derived(
-    samples.length > 0
-      ? formatRange(
-          Math.min(...samples.map((s) => s.offset_ns)),
-          Math.max(...samples.map((s) => s.offset_ns)),
-          Math.max(...samples.map((s) => s.uncertainty_ns)),
-        )
-      : '',
-  );
   const failed = $derived(data?.failed ?? []);
   const PART_NAMES: Record<Part, string> = {
     samples: 'samples',
@@ -61,31 +31,24 @@
     snmp: 'device data',
     reqrate: 'request rate',
     refclock: 'refclock offset',
+    device_api: 'device API data',
   };
-  /** The chart window: the last hour of the device clock (the API's range). */
-  const xMax = $derived(now / 1000);
-  const xMin = $derived(xMax - 3600);
 
   const snmp = $derived(data?.snmp ?? null);
   const snap = $derived(snmp?.snapshot ?? null);
-  const rates = $derived(data?.reqrate ? sortByT(data.reqrate.rates) : []);
-  const lastRate = $derived(rates.length > 0 ? rates[rates.length - 1] : null);
-  const rate = $derived(rateSeries(rates, data?.reqrate?.average_over_s ?? null));
-  const offsets = $derived(data?.refclockOffset ? sortByT(data.refclockOffset) : []);
-  const refOff = $derived(refclockSeries(offsets));
-  const alarmCount = $derived(Array.isArray(snmp?.alarm_list) ? snmp.alarm_list.length : null);
-  const identifiers = $derived(
-    snap
-      ? ([
-          ['serial', snap.device.serial],
-          ['firmware', snap.device.firmware],
-          ['system description', snap.device.sys_descr],
-          ['NTP version', snap.ntp.version],
-        ].filter(([, v]) => v !== undefined && v !== '') as [string, string][])
-      : [],
+  const api = $derived(freshApi(data?.deviceApi));
+  const asnap = $derived(api?.snapshot ?? null);
+  const facts = $derived(deviceFacts(data));
+  const chipMetrics = $derived(facts.metrics.slice(0, CARD_METRIC_CHIPS));
+  const moreMetrics = $derived(facts.metrics.slice(CARD_METRIC_CHIPS));
+  const systems = $derived(satSystems(asnap));
+  const sourceLabel = $derived([snap ? `SNMP, ${snmp?.profile}` : '', asnap ? 'API' : ''].filter(Boolean).join(' · '));
+  const deviceAt = $derived(
+    snmp && api ? (BigInt(snmp.t_ns) > BigInt(api.t_ns) ? snmp.t_ns : api.t_ns) : (snmp?.t_ns ?? api?.t_ns ?? null),
   );
+  const alarmList = $derived(Array.isArray(snmp?.alarm_list) ? snmp.alarm_list : null);
 
-  // The device block's open state, remembered per server for the session.
+  // The device section's open state, remembered per server for the session.
   const openKey = $derived(`ticktrace.card-open.${server.id}`);
   // svelte-ignore state_referenced_locally
   let open = $state(startOpen);
@@ -104,129 +67,64 @@
       /* not remembered */
     }
   }
-  const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+  const psuTone = (s: string): Tone => (/ok|up/i.test(s) ? 'ok' : /down|fail|error/i.test(s) ? 'bad' : 'none');
+  const linkTone = (s: string): Tone => (/^up$/i.test(s) ? 'ok' : 'none');
 </script>
 
-<article class="card" class:expanded={open} data-testid="card-{server.id}">
+<article class="panel card" class:expanded={open} data-testid="card-{server.id}">
   <header>
     <div class="title">
       <a href="/server/{server.id}" data-testid="label">{server.label}</a>
-      {#if server.is_reference}<span class="tag">reference</span>{/if}
+      {#if server.is_reference}<span class="chip">reference</span>{/if}
+      {#if last}
+        <span class="seen" title="last sample: {utcString(lastMs)}"
+          >last sample <span data-testid="last-seen">{relTime(lastMs, now)}</span></span
+        >
+      {/if}
     </div>
-    <div class="status-row"><StatusBadge status={data?.status ?? null} /></div>
+    <div class="status-row">
+      <StatusBadge status={data?.status ?? null} />
+    </div>
   </header>
 
   {#if failed.length > 0}
-    <p class="warn-note" data-testid="card-refresh-note">
+    <p class="note" data-kind="warn" data-testid="card-refresh-note">
       Could not be refreshed: {failed.map((p) => PART_NAMES[p]).join(', ')}{failed.includes('samples') && data?.samples
         ? ' (showing the last data received)'
         : ''}.
     </p>
   {/if}
-  {#if data === null}
-    <p class="muted">Loading…</p>
-  {:else if data.samples === null}
-    <p class="muted" data-testid="samples-unavailable">Samples unavailable: the request failed.</p>
-  {:else if last === null}
-    <p class="muted" data-testid="no-sample">No sample in the last hour.</p>
-  {:else}
-    <div class="theta">
-      <span class="sym" title="offset θ ± u, u = δ/2">θ</span>
-      <span data-testid="theta">{formatUncertain(last.offset_ns, last.uncertainty_ns).text}</span>
-    </div>
-    <p class="delta">
-      <span data-testid="delta" title={delta.title}>{delta.text}</span>
-      {#if delta.mode}<span class="mode" data-testid="delta-mode">{delta.mode}</span>{/if}
-    </p>
-    <dl class="fields">
-      <dt title="round-trip delay">δ</dt>
-      <dd data-testid="delay">{formatSig(last.delay_ns)}</dd>
-      <dt title="root delay / 2 + root dispersion, as the server reports them">root distance</dt>
-      <dd data-testid="rootdist">{formatSig(last.root_delay_ns / 2 + last.root_disp_ns)}</dd>
-      <dt>LI</dt>
-      <dd data-testid="li">{last.li} ({liMeaning(last.li)})</dd>
-      <dt>stratum</dt>
-      <dd data-testid="stratum">{last.stratum}</dd>
-      <dt>refid</dt>
-      <dd data-testid="refid">{last.refid || '—'}{last.refid_meaning ? ` — ${last.refid_meaning}` : ''}</dd>
-      <dt>last seen</dt>
-      <dd data-testid="last-seen">{relTime(lastMs, now)} · <span class="nw">{utcString(lastMs)}</span></dd>
-    </dl>
-    <figure class="graph">
-      <CardChart
-        series={theta}
-        {xMin}
-        {xMax}
-        testid="spark-theta"
-        label="Offset θ ± u over the last hour, {thetaRange}"
-      />
-      <figcaption data-testid="theta-caption" title="line: θ per sample; shaded: θ ± u, u = δ/2">
-        θ ± u, last hour (UTC): {thetaRange}
-      </figcaption>
-    </figure>
-  {/if}
 
-  {#if snmp && snap}
+  <div class="card-body">
+  <div class="summary">
+    <LiveReadout {server} {data} {now} variant="card" />
+  </div>
+
+  {#if (snmp && snap) || asnap}
     <section class="snmp" data-testid="snmp">
-      <ul class="chips" data-testid="device-status" aria-label="Device status (SNMP)">
-        {#each snap.refclocks ?? [] as rc (rc.index)}
-          {#if rc.state || rc.substate}
-            <li class="chip tone-{syncTone(rc.state)}" data-testid="rc-state" title="refclock {rc.index}: state · substate">
-              <span class="swatch" data-shape={toneShape(syncTone(rc.state))} aria-hidden="true"></span>
-              {`${familyLabel(rc.active_family || rc.family)} ${rc.state ?? '—'}${rc.substate ? ` · ${rc.substate}` : ''}`}
-            </li>
-          {/if}
-          {#if rc.sats_good !== undefined || rc.sats_in_view !== undefined}
-            <li class="chip" data-testid="rc-sats" title="satellites: good / in view (refclock {rc.index})">
-              <span class="k">sats</span>
-              {rc.sats_good ?? '—'}/{rc.sats_in_view ?? '—'}
-              {#if rc.sats_good !== undefined && rc.sats_in_view !== undefined && rc.sats_in_view > 0}
-                <span class="meter" aria-hidden="true"
-                  ><span style:width="{Math.min(100, (100 * rc.sats_good) / rc.sats_in_view)}%"></span></span
-                >
-              {/if}
-            </li>
-          {/if}
+      <ul class="chips" data-testid="device-status" aria-label="Device status">
+        {#if api?.signal_alert}
+          <Chip tag="li" tone="warn" title="{api.signal_alert.title}: a deviation from this site's normal C/N0, see the server page" testid="api-signal-alert"
+            >{api.signal_alert.text}</Chip
+          >
+        {/if}
+        {#each facts.states as f (f.key)}
+          <Chip tag="li" tone={f.tone ?? 'none'} title={f.title} testid={f.testid}>{f.chipText}</Chip>
         {/each}
-        {#if snap.ntp.state}
-          <li class="chip tone-{syncTone(snap.ntp.state)}" data-testid="ntp-state" title="NTP state as the device reports it">
-            <span class="swatch" data-shape={toneShape(syncTone(snap.ntp.state))} aria-hidden="true"></span>
-            NTP {snap.ntp.state}
-          </li>
-        {/if}
-        {#each snap.ptp ?? [] as p (p.index)}
-          <li class="chip tone-{ptpTone(p.port_state)}" data-testid="ptp-state" title="PTP instance {p.index}: port state">
-            <span class="swatch" data-shape={toneShape(ptpTone(p.port_state))} aria-hidden="true"></span>
-            PTP{p.interface ? ` ${p.interface}` : ''} {p.running === 'yes' ? (p.port_state ?? '—') : 'not running'}
-          </li>
+        {#each chipMetrics as f (f.key)}
+          <Chip tag="li" label={f.chipKey} title={f.title} testid={f.testid}
+            >{#if f.valueTestid}<span data-testid={f.valueTestid}>{f.chipText}</span>{:else}{f.chipText}{/if}{#if f.meter !== undefined}<span
+                class="meter"
+                aria-hidden="true"><span style:width="{f.meter}%"></span></span
+              >{/if}</Chip
+          >
         {/each}
-        {#if snap.ntp.refclock_offset_ns !== undefined}
-          <li class="chip" title="refclock offset as the device reports it">
-            <span class="k">refclock</span> <span data-testid="refclock-offset">{formatExactNs(snap.ntp.refclock_offset_ns)}</span>
-          </li>
-        {/if}
-        {#if snap.load_avg && snap.load_avg.length > 0}
-          <li class="chip" title="load average over 1, 5 and 15 minutes, as the device reports it">
-            <span class="k">load</span> <span data-testid="load-avg">{snap.load_avg.join(' ')}</span>
-          </li>
-        {/if}
-        {#if snap.clients !== undefined}
-          <li class="chip"><span class="k">clients</span> <span data-testid="clients">{snap.clients}</span></li>
-        {/if}
-        {#if lastRate}
-          <li class="chip" title="NTP requests per second, over {formatDurationS(lastRate.window_s)}">
-            <span data-testid="reqrate">{formatCount(lastRate.rate)} req/s</span>
-          </li>
-        {/if}
-        {#if alarmCount !== null && alarmCount > 0}
-          <li class="chip tone-warn" data-testid="alarm-count">
-            <span class="swatch" data-shape={toneShape('warn')} aria-hidden="true"></span>
-            {plural(alarmCount, 'alarm', 'alarms')}
-          </li>
+        {#if moreMetrics.length > 0}
+          <li><a class="chip more" href="/server/{server.id}" title="All device facts on the server page">+{moreMetrics.length}</a></li>
         {/if}
       </ul>
 
-      <div class="device" data-testid="device-details">
+      <div class="device" data-testid="device-compact">
         <button
           type="button"
           class="device-toggle"
@@ -236,28 +134,26 @@
           onclick={toggle}
         >
           <span class="caret" aria-hidden="true">{open ? '▾' : '▸'}</span>
-          Device details (SNMP, {snmp.profile})
-          <span class="muted" title={utcString(nsToMs(snmp.t_ns))}>· {relTime(nsToMs(snmp.t_ns), now)}</span>
+          <span>Device details ({sourceLabel})</span>
+          {#if deviceAt}<span class="muted when" title={utcString(nsToMs(deviceAt))}>{relTime(nsToMs(deviceAt), now)}</span>{/if}
         </button>
         {#if open}
-        <div class="device-body" id="device-{server.id}">
-          {#if snmp.untested}
-            <p class="warn-note">This device profile has not been verified against hardware.</p>
-          {/if}
-          <div class="text">
-          {#if (snap.refclocks ?? []).length > 0}
-          <div class="col" data-testid="col-refclock">
-          <h4 class="col-head">Refclock</h4>
-          {#each snap.refclocks ?? [] as rc (rc.index)}
-            <div class="refclock" data-testid="refclock-{rc.index}">
-              <div class="rc-head">
-                Refclock {rc.index}: {familyLabel(rc.family)}{rc.model ? ` · ${rc.model}` : ''}
-                {#if rc.active_family && rc.active_family !== rc.family}
-                  <span class="muted">(active: {familyLabel(rc.active_family)})</span>
-                {/if}
-              </div>
-              <dl class="fields">
-                {#if rc.usage}<dt>usage</dt><dd data-testid="rc-usage">{rc.usage}</dd>{/if}
+          <div class="device-body" id="device-{server.id}">
+            {#if snmp?.untested}
+              <p class="note" data-kind="warn">This device profile has not been verified against hardware.</p>
+            {/if}
+            <dl class="kv facts">
+              {#each moreMetrics as f (f.key)}
+                <dt>{f.label}</dt>
+                <dd data-testid={f.testid}><span data-testid={f.valueTestid}>{f.value}</span></dd>
+              {/each}
+              {#each snap?.refclocks ?? [] as rc (rc.index)}
+                <dt>{(snap?.refclocks ?? []).length > 1 ? `refclock ${rc.index}` : 'refclock'}</dt>
+                <dd data-testid="refclock-{rc.index}">
+                  {familyLabel(rc.family)}{rc.model ? ` · ${rc.model}` : ''}{#if rc.usage}<span class="muted">
+                      · <span data-testid="rc-usage">{rc.usage}</span></span
+                    >{/if}
+                </dd>
                 {#if rc.tdop !== undefined || rc.pdop !== undefined}
                   <dt>TDOP / PDOP</dt>
                   <dd data-testid="rc-dop">{rc.tdop ?? '—'} / {rc.pdop ?? '—'}</dd>
@@ -265,379 +161,240 @@
                 {#if rc.pzf_correlation_pct !== undefined}
                   <dt>PZF correlation</dt><dd>{rc.pzf_correlation_pct} %</dd>
                 {/if}
-                {#if rc.field_strength_pct !== undefined}
-                  <dt>field strength</dt><dd>{rc.field_strength_pct} %</dd>
-                {/if}
-                {#if rc.gps_utc_offset_s !== undefined}
-                  <dt>GPS − UTC</dt><dd>{rc.gps_utc_offset_s} s</dd>
-                {/if}
-                {#if rc.leap_second_date}<dt>leap second</dt><dd>{rc.leap_second_date}</dd>{/if}
-                {#if rc.leap_announced}<dt>leap announced</dt><dd>{rc.leap_announced}</dd>{/if}
-                {#if rc.position}
-                  <dt>position</dt>
-                  <dd data-testid="rc-position">
-                    {rc.position.latitude ?? ''}
-                    {rc.position.longitude ?? ''}{rc.position.altitude_m !== undefined ? `, ${rc.position.altitude_m} m` : ''}
+              {/each}
+              {#each snap?.ptp ?? [] as p (p.index)}
+                {#if p.running === 'yes' && (p.clock_class !== undefined || p.clock_accuracy)}
+                  <dt>PTP{p.interface ? ` ${p.interface}` : ` ${p.index}`}</dt>
+                  <dd>
+                    {p.clock_class !== undefined ? `class ${p.clock_class}` : ''}{p.clock_class !== undefined && p.clock_accuracy ? ' · ' : ''}{p.clock_accuracy
+                      ? ptpAccuracyText(p.clock_accuracy)
+                      : ''}
                   </dd>
                 {/if}
-              </dl>
-            </div>
-          {/each}
-          </div>
-          {/if}
-          {#if (snap.ptp ?? []).length > 0}
-          <div class="col" data-testid="col-ptp">
-          <h4 class="col-head">PTP</h4>
-          {#each snap.ptp ?? [] as p (p.index)}
-            <div class="refclock" data-testid="ptp-{p.index}">
-              <div class="rc-head">PTP {p.index}{p.interface ? ` · ${p.interface}` : ''}</div>
-              <dl class="fields">
-                <dt>running</dt><dd>{p.running}</dd>
-                {#if p.port_state}<dt>port state</dt><dd data-testid="ptp-port-state">{p.port_state}</dd>{/if}
-                {#if p.clock_class !== undefined}<dt>clock class</dt><dd data-testid="ptp-class">{p.clock_class}</dd>{/if}
-                {#if p.clock_accuracy}
-                  <dt>clock accuracy</dt><dd data-testid="ptp-accuracy">{ptpAccuracyText(p.clock_accuracy)}</dd>
-                {/if}
-                {#if p.utc_offset_s !== undefined}
-                  <dt>TAI − UTC</dt>
-                  <dd data-testid="ptp-utc">{p.utc_offset_s} s{p.utc_offset_valid === 'no' ? ' (not valid)' : ''}</dd>
-                {/if}
-                {#if p.time_traceable || p.frequency_traceable}
-                  <dt>traceable</dt>
-                  <dd data-testid="ptp-traceable">time {p.time_traceable ?? '—'} · frequency {p.frequency_traceable ?? '—'}</dd>
-                {/if}
-                {#if p.time_source}<dt>time source</dt><dd data-testid="ptp-source">{ptpSourceText(p.time_source)}</dd>{/if}
-                {#if p.unicast_slaves !== undefined}<dt>unicast slaves</dt><dd data-testid="ptp-slaves">{p.unicast_slaves}</dd>{/if}
-                {#if p.clock_identity}<dt>clock identity</dt><dd data-testid="ptp-clock-id">{p.clock_identity}</dd>{/if}
-                {#if p.port_identity}<dt>port identity</dt><dd>{p.port_identity}</dd>{/if}
-                {#if p.gm_clock_identity}<dt>grandmaster</dt><dd>{p.gm_clock_identity}</dd>{/if}
-                {#if p.parent_port_identity}<dt>parent port</dt><dd>{p.parent_port_identity}</dd>{/if}
-              </dl>
-            </div>
-          {/each}
-          </div>
-          {/if}
-          <div class="col" data-testid="col-device">
-          <h4 class="col-head">Device</h4>
-          <dl class="fields">
-            {#if snap.sysref?.master_ref}
-              <dt>system reference</dt><dd data-testid="sysref-ref">{snap.sysref.master_ref}</dd>
-            {/if}
-            {#if snap.sysref?.accuracy !== undefined}
-              <dt title="mbgOsSysrefGlbStateMasterRefAccuracy as the device reports it; the MIB says ns, but the device's own web interface shows a different figure, so no unit is claimed">reference accuracy (raw)</dt>
-              <dd data-testid="sysref-accuracy">{snap.sysref.accuracy}</dd>
-            {/if}
-            {#if snap.sysref?.variance !== undefined}
-              <dt title="mbgOsSysrefGlbStateMasterRefVariance: no unit given by the MIB">reference variance</dt>
-              <dd data-testid="sysref-variance">{snap.sysref.variance}</dd>
-            {/if}
-            {#if snap.sysref?.sys_sync}
-              <dt>system sync</dt><dd data-testid="sysref-sync">{snap.sysref.sys_sync}</dd>
-            {/if}
-            {#if snap.temp_c !== undefined}<dt>temperature</dt><dd data-testid="temp">{snap.temp_c} °C</dd>{/if}
-            {#if snap.psu && snap.psu.length > 0}
-              <dt>PSU</dt><dd data-testid="psu">{snap.psu.map((p) => `${p.index} ${p.status}`).join(', ')}</dd>
-            {/if}
-            {#if snap.links && snap.links.length > 0}
-              <dt>link</dt><dd data-testid="links">{snap.links.map((l) => `${l.name || l.index} ${l.state}`).join(', ')}</dd>
-            {/if}
-            {#if snap.load_avg && snap.load_avg.length > 0}
-              <dt title="1, 5 and 15 minutes">load average</dt><dd data-testid="load-detail">{snap.load_avg.join(' / ')}</dd>
-            {/if}
-            {#if snap.cpu_load_pct && snap.cpu_load_pct.length > 0}
-              <dt title="per processor, over the last minute">CPU load</dt>
-              <dd data-testid="cpu-load">{snap.cpu_load_pct.map((p) => `${p} %`).join(', ')}</dd>
-            {/if}
-            {#if snap.todays_clients !== undefined}<dt>clients today</dt><dd>{snap.todays_clients}</dd>{/if}
-            {#if lastRate}
-              <dt>requests</dt>
-              <dd data-testid="reqrate-detail">
-                {formatCount(lastRate.rate)} req/s <span class="nw">(over {formatDurationS(lastRate.window_s)})</span>
-              </dd>
-            {/if}
-            {#each identifiers as [k, v] (k)}
-              <dt>{k}</dt><dd data-testid="id-{k.replace(/ /g, '-')}">{v}</dd>
-            {/each}
-          </dl>
-          </div>
-          </div>
-          {#if Array.isArray(snmp.alarm_list) || snap.alarms !== undefined}
-          <div class="alarms-row">
-            <h4 class="col-head">Pending alarms</h4>
-            <div data-testid="alarms">
-              {#if Array.isArray(snmp.alarm_list)}
-                {#each snmp.alarm_list as al (al.id)}
-                  <div class="alarm" data-testid="alarm" title={al.description}>
-                    <span class="nw">{al.id} · {al.name}</span>{#if alarmDescShown(al.name, al.description)}
-                      <span class="muted alarm-desc">{al.description}</span>{/if}
-                  </div>
-                {:else}
-                  none
-                {/each}
-              {:else}
-                {snap.alarms || '—'}
+              {/each}
+              {#if snap?.sysref?.master_ref}
+                <dt>system reference</dt>
+                <dd data-testid="sysref-ref">{snap.sysref.master_ref}</dd>
               {/if}
-            </div>
+              {#if snap?.sysref?.sys_sync}
+                <dt>system sync</dt><dd data-testid="sysref-sync">{snap.sysref.sys_sync}</dd>
+              {/if}
+              {#if snap?.temp_c !== undefined}<dt>temperature</dt><dd data-testid="temp">{snap.temp_c} °C</dd>{/if}
+              {#if snap?.psu && snap.psu.length > 0}
+                <dt>PSU</dt>
+                <dd class="minis" data-testid="psu">
+                  {#each snap.psu as p, i (p.index)}<span class="chip tone-{psuTone(p.status)}"
+                      ><span class="swatch" data-shape={toneShape(psuTone(p.status))} aria-hidden="true"></span>{p.index} {p.status}</span
+                    >{#if i < snap.psu.length - 1}<span class="sr-only">{', '}</span>{/if}{/each}
+                </dd>
+              {/if}
+              {#if snap?.links && snap.links.length > 0}
+                <dt>link</dt>
+                <dd class="minis" data-testid="links">
+                  {#each snap.links as l, i (l.index)}<span class="chip tone-{linkTone(l.state)}"
+                      ><span class="swatch" data-shape={toneShape(linkTone(l.state))} aria-hidden="true"></span>{l.name || l.index}
+                      {l.state}</span
+                    >{#if i < snap.links.length - 1}<span class="sr-only">{', '}</span>{/if}{/each}
+                </dd>
+              {/if}
+              {#if asnap?.receiver?.operation_mode}
+                <dt>operation</dt><dd data-testid="api-opmode">{asnap.receiver.operation_mode}</dd>
+              {/if}
+              {#if systems.length > 0}
+                <dt>constellations</dt>
+                <dd class="minis">
+                  {#each systems as sy, i (sy.type)}<span class="chip" data-testid="api-sys-{sy.type.toLowerCase()}"
+                      ><span class="k">{systemName(sy.type)}</span> {sy.used}/{sy.in_view}</span
+                    >{#if i < systems.length - 1}<span class="sr-only">{', '}</span>{/if}{/each}
+                </dd>
+              {/if}
+              {#if asnap?.system?.model}<dt>model</dt><dd data-testid="api-sys-model">{asnap.system.model}</dd>{/if}
+              {#if snmp && snap && (alarmList || snap.alarms !== undefined)}
+                <dt>pending alarms</dt>
+                <dd data-testid="alarms">
+                  {#if alarmList}
+                    {#each alarmList as al (al.id)}
+                      <span class="alarm" data-testid="alarm" title={al.description}>{al.id} · {al.name}</span>
+                    {:else}
+                      none
+                    {/each}
+                  {:else}
+                    {snap.alarms || '—'}
+                  {/if}
+                </dd>
+              {/if}
+            </dl>
           </div>
-          {/if}
-          <div class="graphs">
-          {#if open && rates.length > 0}
-            <figure class="graph">
-              <CardChart
-                series={rate}
-                {xMin}
-                {xMax}
-                testid="spark-reqrate"
-                label="NTP requests per second over the last hour"
-              />
-              <figcaption>
-                req/s, last hour, UTC
-              </figcaption>
-            </figure>
-          {/if}
-          {#if open && offsets.length > 0}
-            <figure class="graph">
-              <CardChart
-                series={refOff}
-                {xMin}
-                {xMax}
-                testid="spark-refclock"
-                label="Device-reported refclock offset over the last hour"
-              />
-              <figcaption>
-                refclock offset (device-reported), last hour, UTC
-              </figcaption>
-            </figure>
-          {/if}
-          </div>
-        </div>
         {/if}
       </div>
     </section>
-  {:else if server.snmp && failed.includes('snmp')}
+  {:else if (server.snmp && failed.includes('snmp')) || (server.device_api && failed.includes('device_api'))}
     <section class="snmp" data-testid="snmp-unavailable">
-      <p class="muted">Device data (SNMP) unavailable: the request failed.</p>
+      <p class="muted">Device data unavailable: the request failed.</p>
     </section>
   {/if}
+  </div>
+
+  <footer>
+    <a class="details-link" href="/server/{server.id}" data-testid="card-details">Full details <span aria-hidden="true">→</span></a>
+  </footer>
 </article>
 
 <style>
   .card {
-    border: 1px solid var(--rule);
-    background: var(--surface);
-    padding: 1rem;
-    min-width: 0;
+    gap: 0;
   }
   header {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-1);
+    padding-bottom: var(--sp-3);
+    margin-bottom: var(--sp-3);
     border-bottom: 1px solid var(--rule);
-    padding-bottom: 0.6rem;
-    margin-bottom: 0.75rem;
   }
   .title {
     display: flex;
-    align-items: baseline;
-    gap: 0.6rem;
     flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--sp-1) var(--sp-2);
+    min-width: 0;
   }
   .title a {
     color: var(--text);
-    font-weight: 700;
+    font-size: var(--fs-lg);
+    font-weight: 600;
     text-decoration: none;
+    overflow-wrap: anywhere;
   }
   .title a:hover {
     text-decoration: underline;
   }
-  .tag {
-    font-size: 0.8em;
+  .seen {
+    margin-left: auto;
     color: var(--text-muted);
-    border: 1px solid var(--rule);
-    padding: 0 0.3rem;
-  }
-  .status-row {
-    margin-top: 0.35rem;
-  }
-  .theta {
-    font-size: 1.35rem;
-    display: flex;
-    gap: 0.6rem;
-    align-items: baseline;
-    flex-wrap: wrap;
-  }
-  .sym {
-    color: var(--text-muted);
-  }
-  .delta {
-    margin: 0.2rem 0 0.75rem;
-    display: flex;
-    flex-direction: column;
-  }
-  .mode {
-    color: var(--text-muted);
-    font-size: 0.8em;
-  }
-  .fields {
-    display: grid;
-    grid-template-columns: auto 1fr;
-    gap: 0.15rem 1rem;
-    margin: 0;
-  }
-  .fields dt {
-    color: var(--text-muted);
+    font-size: var(--fs-xs);
     white-space: nowrap;
   }
-  .fields dd {
-    margin: 0;
-    text-align: left;
-    /* Wrap at spaces; break inside a word only when it cannot fit at all. */
-    overflow-wrap: break-word;
+  .card-body {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
     min-width: 0;
   }
-  .nw {
-    white-space: nowrap;
-  }
-  .graph {
-    margin: 0.75rem 0 0;
-    border-top: 1px solid var(--rule);
-    padding-top: 0.5rem;
-  }
-  figcaption {
-    color: var(--text-muted);
-    font-size: 0.8em;
+  /* The summary keeps its natural height so the chart follows the protocol
+     fields in every card; spare row height collects below the device
+     section, above "Full details". */
+  .summary {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
   }
   .snmp {
-    margin-top: 0.9rem;
+    margin-top: var(--sp-3);
+    padding-top: var(--sp-3);
     border-top: 1px solid var(--rule);
-    padding-top: 0.6rem;
+    min-width: 0;
   }
-  .refclock {
-    margin-bottom: 0.6rem;
+  /* Open on a wide screen: the card takes the whole row, the summary on the
+     left and the device section on the right. */
+  @media (min-width: 720px) {
+    .expanded .card-body {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      gap: 0 var(--sp-5);
+      align-items: start;
+    }
+    .expanded .snmp {
+      margin-top: 0;
+      padding: 0 0 0 var(--sp-5);
+      border-top: 0;
+      border-left: 1px solid var(--rule);
+    }
   }
-  .rc-head {
-    margin-bottom: 0.2rem;
+  @media (min-width: 1100px) {
+    .expanded .card-body {
+      grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    }
+    .expanded .facts {
+      grid-template-columns: minmax(7rem, max-content) minmax(0, 1fr) minmax(7rem, max-content) minmax(0, 1fr);
+    }
   }
-  .muted {
-    color: var(--text-muted);
-    font-weight: 400;
-  }
-  .chips {
-    list-style: none;
-    margin: 0 0 0.5rem;
-    padding: 0;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.35rem;
-    font-size: 0.85em;
-    font-variant-numeric: tabular-nums;
-  }
-  .chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.35rem;
-    border: 1px solid var(--rule);
-    background: var(--surface-2);
-    padding: 0.1rem 0.45rem;
-    max-width: 100%;
-    overflow-wrap: anywhere;
-  }
-  .chip .k {
-    color: var(--text-muted);
-  }
-  .chip .swatch {
-    width: 0.6rem;
-    height: 0.6rem;
-    border: 1px solid var(--rule);
-    background: var(--text-muted);
-    flex: none;
-  }
-  .chip.tone-ok .swatch {
-    background: var(--ok);
-  }
-  .chip.tone-bad .swatch {
-    background: var(--bad);
-  }
-  .chip.tone-warn .swatch {
-    background: var(--warn);
-  }
-  .meter {
-    display: inline-block;
-    width: 2.5rem;
-    height: 0.4rem;
-    border: 1px solid var(--rule);
-    background: var(--surface);
-  }
-  .meter > span {
-    display: block;
-    height: 100%;
-    background: var(--ok);
+  .device {
+    margin-top: var(--sp-2);
   }
   .device-toggle {
-    appearance: none;
-    background: none;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 var(--sp-2);
+    width: 100%;
+    min-height: 2.25rem;
+    padding: 0;
     border: 0;
-    color: inherit;
+    background: none;
+    color: var(--text);
     font: inherit;
+    font-size: var(--fs-sm);
+    font-weight: 600;
     text-align: left;
     cursor: pointer;
-    font-weight: 700;
-    font-size: 0.95rem;
-    padding: 0.2rem 0;
   }
-  .device-toggle .caret {
+  .device-toggle:hover {
+    color: var(--accent);
+  }
+  .caret {
     display: inline-block;
     width: 1em;
   }
-  .device-toggle .muted {
-    font-size: 0.85em;
-    margin-left: 0.2rem;
-  }
-  .device-toggle:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
+  .when {
+    font-weight: 400;
   }
   .device-body {
-    margin-top: 0.5rem;
+    margin-top: var(--sp-2);
+    padding: var(--sp-3);
+    border-radius: var(--radius-sm);
+    background: var(--surface-2);
   }
-  .col-head {
-    margin: 0 0 0.3rem;
-    font-size: 0.8rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    color: var(--text-muted);
+  .facts {
+    font-size: var(--fs-sm);
   }
-  .text {
-    display: grid;
-    gap: 0.75rem 2.5rem;
+  .minis {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--sp-1);
   }
-  .alarms-row {
-    margin-top: 0.75rem;
+  .minis .chip {
+    background: var(--surface);
+    font-size: var(--fs-xs);
   }
-  .graphs {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
-    gap: 0.75rem 1.5rem;
-    align-items: start;
-  }
-  .graphs .graph {
-    margin: 0.75rem 0 0;
-    min-width: 0;
-  }
-  /* Two text columns only when the card itself is wide enough (the card can
-     be narrow in a wide window, e.g. on the server page). */
-  .expanded .text {
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
-    max-width: 900px;
-  }
-  .alarm + .alarm {
-    margin-top: 0.2rem;
-  }
-  .alarm-desc {
+  .alarm {
     display: block;
-    font-size: 0.85em;
   }
-  .warn-note {
-    color: var(--warn);
-    font-size: 0.85em;
-    margin: 0 0 0.5rem;
+  footer {
+    margin-top: var(--sp-3);
+    padding-top: var(--sp-2);
+    border-top: 1px solid var(--rule);
+  }
+  .details-link {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--sp-1);
+    min-height: 2rem;
+    font-size: var(--fs-sm);
+    text-decoration: none;
+  }
+  .details-link:hover {
+    text-decoration: underline;
+  }
+  @media (max-width: 719.98px) {
+    /* A 44 px hit area for the card title without changing the layout. */
+    .title a {
+      padding-block: 0.6rem;
+      margin-block: -0.6rem;
+    }
+    .device-toggle,
+    .details-link {
+      min-height: var(--tap);
+    }
   }
 </style>

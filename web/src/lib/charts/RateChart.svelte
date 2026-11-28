@@ -51,7 +51,9 @@
 
 <ChartBox
   testid="chart-reqrate"
-  title="Requests — {server.label}"
+  title="Requests"
+  subject={server.label}
+  meta={v ? `${v.table.points} values · ${v.truncated ? '7d' : v.range}` : undefined}
   loading={loader.loading}
   error={loader.error}
   empty={v !== null && v.table.points === 0}
