@@ -149,9 +149,11 @@ SELECT ts, (extract(epoch FROM ts) * 1000000)::bigint * 1000, 1, 10 + (i % 4) * 
 FROM seed_now, generate_series(0, 50) AS i, LATERAL (SELECT t0 - make_interval(secs => i * 60 + 20) AS ts) x;
 
 -- Device API (server 3). No password is stored and monitoring is off, so
--- nothing is ever requested from the (non-existent) host.
+-- nothing is ever requested from the (non-existent) host. The longest poll
+-- interval keeps the seeded snapshot fresh (stale after three intervals)
+-- however long the suite runs before the device API specs.
 INSERT INTO device_api_target (server_id, enabled, base_url, username, poll_interval_s)
-VALUES (3, true, 'https://ntp3.e2e.invalid', 'e2e-api-reader', 60);
+VALUES (3, true, 'https://ntp3.e2e.invalid', 'e2e-api-reader', 600);
 
 INSERT INTO device_api_latest (server_id, t_ns, snapshot)
 SELECT 3, ns, jsonb_build_object(
