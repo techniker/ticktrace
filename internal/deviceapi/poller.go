@@ -65,6 +65,8 @@ type Poller struct {
 	storeTimeout time.Duration
 	reloadEvery  time.Duration
 	historyEvery time.Duration
+	historyDelay time.Duration // before the first history read of a target
+	historyPause time.Duration // between two history files of one run
 }
 
 // New returns a poller with defaults for unset dependencies.
@@ -79,7 +81,7 @@ func New(d Deps) *Poller {
 		d.NewClient = NewClient
 	}
 	return &Poller{d: d, unit: time.Second, storeTimeout: storeCallTimeout, reloadEvery: reloadInterval,
-		historyEvery: HistoryInterval}
+		historyEvery: HistoryInterval, historyDelay: HistoryStartDelay, historyPause: historyFilePause}
 }
 
 // IntervalS clamps a configured interval to 10-600 s (0: 60 s).
@@ -283,6 +285,13 @@ func (p *Poller) PollOnce(ctx context.Context, t store.DeviceAPITarget) {
 // paths are required (any failure fails the poll); the satellite position
 // query is optional (its failure is listed in Result.Partial).
 func (p *Poller) Poll(ctx context.Context, t store.DeviceAPITarget) (Result, error) {
+	// One request at a time per device (see acquireDevice); the poll's own
+	// timeout starts once it has the device.
+	release, err := acquireDevice(ctx, t.ServerID)
+	if err != nil {
+		return Result{}, err
+	}
+	defer release()
 	start := p.d.Now()
 	res, err := p.poll(ctx, t)
 	end := p.d.Now()

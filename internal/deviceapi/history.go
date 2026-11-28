@@ -203,9 +203,16 @@ func parseHistoryData(raw json.RawMessage) ([]byte, bool) {
 	return b, true
 }
 
-// HistoryInterval is how often the sky history is read (and once when a
-// target starts).
-const HistoryInterval = 15 * time.Minute
+// HistoryInterval is how often the sky history is read; the first read of
+// a target waits HistoryStartDelay, so it never coincides with the first
+// poll after a start.
+const (
+	HistoryInterval   = 30 * time.Minute
+	HistoryStartDelay = 3 * time.Minute
+	// historyFilePause separates two history files of one run; polls get
+	// the device in between.
+	historyFilePause = 10 * time.Second
+)
 
 // maxHistoryFilesPerRun bounds the complete files read in one run (plus
 // the file being written); the rest follow in later runs.
@@ -265,7 +272,7 @@ func historyToFetch(files []string, known map[string]bool) []string {
 }
 
 func (p *Poller) runHistory(ctx context.Context, r *runner) {
-	tm := time.NewTimer(0)
+	tm := time.NewTimer(p.historyDelay)
 	defer tm.Stop()
 	lastErr := ""
 	for {
@@ -317,7 +324,7 @@ func (p *Poller) IngestHistory(ctx context.Context, t store.DeviceAPITarget) (in
 		return 0, err
 	}
 	defer c.CloseIdle()
-	module, files, err := p.historyFiles(ctx, c)
+	module, files, err := p.historyFiles(ctx, c, t.ServerID)
 	if err != nil {
 		return 0, err
 	}
@@ -335,8 +342,15 @@ func (p *Poller) IngestHistory(ctx context.Context, t store.DeviceAPITarget) (in
 	}
 	total := 0
 	last := files[len(files)-1]
-	for _, id := range historyToFetch(files, known) {
-		b, err := c.SatelliteHistory(ctx, module, id)
+	for i, id := range historyToFetch(files, known) {
+		if i > 0 && p.historyPause > 0 {
+			select {
+			case <-ctx.Done():
+				return total, ctx.Err()
+			case <-time.After(p.historyPause):
+			}
+		}
+		b, err := p.historyFile(ctx, c, t.ServerID, module, id)
 		if err != nil {
 			return total, err
 		}
@@ -366,9 +380,24 @@ func (p *Poller) IngestHistory(ctx context.Context, t store.DeviceAPITarget) (in
 	return total, nil
 }
 
-// historyFiles finds the receiver module and lists its history files; an
-// empty list is an error (nothing to read).
-func (p *Poller) historyFiles(ctx context.Context, c *Client) (string, []string, error) {
+// historyFile reads one history file while holding the device.
+func (p *Poller) historyFile(ctx context.Context, c *Client, serverID int64, module, id string) ([]byte, error) {
+	release, err := acquireDevice(ctx, serverID)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
+	return c.SatelliteHistory(ctx, module, id)
+}
+
+// historyFiles finds the receiver module and lists its history files while
+// holding the device; an empty list is an error (nothing to read).
+func (p *Poller) historyFiles(ctx context.Context, c *Client, serverID int64) (string, []string, error) {
+	release, err := acquireDevice(ctx, serverID)
+	if err != nil {
+		return "", nil, err
+	}
+	defer release()
 	ctx, cancel := context.WithTimeout(ctx, PollTimeout)
 	defer cancel()
 	mods, err := c.Get(ctx, PathModules)
@@ -397,6 +426,6 @@ func (p *Poller) HistoryFileCount(ctx context.Context, t store.DeviceAPITarget) 
 		return 0, err
 	}
 	defer c.CloseIdle()
-	_, files, err := p.historyFiles(ctx, c)
+	_, files, err := p.historyFiles(ctx, c, t.ServerID)
 	return len(files), err
 }

@@ -2,6 +2,11 @@
 
 All notable changes to TickTrace are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.1.5
+
+### Changed
+- Device API: requests to one device are sent one at a time (poll, sky history and "Test now" take turns), the sky history is read every 30 minutes instead of 15, the first time 3 minutes after polling starts, with a pause between files. This keeps TickTrace's load on the unit low; a meinbergOS service the unit's watchdog restarts discards the unit's own sky history.
+
 ## 0.1.4
 
 ### Added

@@ -197,6 +197,7 @@ func TestIngestHistory(t *testing.T) {
 	box := testBox(t)
 	fs := &fakeStore{histFiles: map[string]bool{"f1": true}}
 	p := New(Deps{Store: fs, Box: box, Now: fixedNow})
+	p.historyPause = 0
 	n, err := p.IngestHistory(context.Background(), target(t, box, srv.URL, serverPin(srv)))
 	require.NoError(t, err)
 	assert.Equal(t, 2, n, "f2 (one satellite above the horizon) and f3")
