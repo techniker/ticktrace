@@ -56,7 +56,7 @@ services:
     # TLS in front of the app with Caddy's internal CA (nothing published to
     # the host). Tag caddy:2.10.2-alpine, pinned by digest. Caddy 2.10.2 was
     # released 2025-08-23; this image build is dated 2026-02-11.
-    image: caddy:2.10.2-alpine@sha256:4c6e91c6ed0e2fa03efd5b44747b625fec79bc9cd06ac5235a779726618e530d
+    image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
     depends_on: [ticktrace]
     restart: "no"
     command: ["caddy", "reverse-proxy", "--from", "https://tls", "--to", "http://ticktrace:8080", "--internal-certs"]
