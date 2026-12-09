@@ -11,7 +11,7 @@ COPY web/ ./
 RUN npm run build
 
 # golang:1.26.10 (image published 2026-11-05), multi-arch index digest.
-FROM --platform=$BUILDPLATFORM golang:1.26.10@sha256:cfa27959837144bf4649802ba38e59daffd0dd2a7994aa83daaf113285b0f551 AS build
+FROM --platform=$BUILDPLATFORM golang:1.27.0@sha256:4013ae0f9e7994f8535c58c811f8f863fbed38b72e0d51e6592156f758d66146 AS build
 ARG TARGETOS
 ARG TARGETARCH
 ARG VERSION=dev
