@@ -2,7 +2,7 @@
 # for the target, so a multi-arch build needs no emulation.
 
 # Node 22.23.4 (alpine), pinned by digest.
-FROM --platform=$BUILDPLATFORM node:22.23.4-alpine@sha256:0e1754758c2df4cfa3e68d59e2e1b7374bb7fd9ea6328eaaacf15cc934af8202 AS web
+FROM --platform=$BUILDPLATFORM node:26.14.0-alpine@sha256:454d0b047f8c94058fee4e5c4c05c6ff84eb61989321c334cbb6f343f295a9eb AS web
 # vite.config.ts writes to ../internal/web/dist/app, i.e. /src/internal/web/dist/app.
 WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
