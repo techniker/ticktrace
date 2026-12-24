@@ -342,7 +342,7 @@ const ComparisonModeKey = "comparison_mode"
 // DefaultComparisonMode is in force while the setting is unset.
 const DefaultComparisonMode = "reference"
 
-// ComparisonMode validates the comparison mode (see README, Comparison).
+// ComparisonMode validates the comparison mode (see docs/comparison-and-statistics.md).
 func ComparisonMode(m string) error {
 	if m != "reference" && m != "ensemble" {
 		return Invalid(ComparisonModeKey, "want reference or ensemble")

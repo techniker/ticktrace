@@ -8,7 +8,7 @@ import (
 	"sixtopia.net/ticktrace/internal/store"
 )
 
-// Sky map thresholds (README "Signal environment").
+// Sky map thresholds (docs/meinberg.md, "Signal environment").
 const (
 	// ObstructionDeficitDB and ObstructionLockRatio: a cell whose median
 	// C/N0 is this far below the clear-sky reference and where satellites

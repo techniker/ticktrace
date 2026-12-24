@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// Event thresholds (README "Signal environment").
+// Event thresholds (docs/meinberg.md, "Signal environment").
 const (
 	// OpenThresholdDB and OpenCount: a group whose index is at or below
 	// -6 dB for 3 consecutive observations opens an event.

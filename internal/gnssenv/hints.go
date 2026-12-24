@@ -6,7 +6,7 @@ import (
 	"sort"
 )
 
-// Spoofing hint thresholds (README "Signal environment"). Each hint says
+// Spoofing hint thresholds (docs/meinberg.md, "Signal environment"). Each hint says
 // "indication" or "no indication" with the numbers behind it; none of them,
 // alone or together, shows that the receiver was spoofed.
 const (

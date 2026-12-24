@@ -7,13 +7,13 @@ services:
       TICKTRACE_DB_URL: postgres://ticktrace:${DB_PASSWORD:?set DB_PASSWORD}@127.0.0.1:5432/ticktrace?sslmode=disable
       TICKTRACE_LISTEN: 0.0.0.0:8080
       TICKTRACE_SECRET_KEY: ${SECRET_KEY:?set SECRET_KEY}
-      # First admin account, used only while none exists (see README,
-      # "Administration", "First admin"). Remove ADMIN_PASSWORD after the
+      # First admin account, used only while none exists (see
+      # docs/administration.md, "First admin"). Remove ADMIN_PASSWORD after the
       # first start.
       TICKTRACE_ADMIN_USER: ${ADMIN_USER:-}
       TICKTRACE_ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
-      # Behind a reverse proxy (needed for the admin area, see README,
-      # "Administration", "Setup"): the origin users reach the app at, and the
+      # Behind a reverse proxy (needed for the admin area, see
+      # docs/administration.md, "Setup"): the origin users reach the app at, and the
       # proxies whose X-Forwarded-* headers are believed. Empty means unset.
       TICKTRACE_PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-}
       TICKTRACE_TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
@@ -31,7 +31,7 @@ services:
     # pool must hold them plus the 10 parallel query workers and 4 permanent
     # workers (launcher, one scheduler per database, logical replication
     # launcher): 32 + 10 + 4 = 46, rounded up to 48. TimescaleDB telemetry
-    # is off. See README.
+    # is off. See docs/installation.md.
     command: ["postgres", "-c", "timescaledb.max_background_workers=32", "-c", "max_worker_processes=48", "-c", "timescaledb.telemetry_level=off"]
     ports: ["127.0.0.1:5432:5432"]
     environment:

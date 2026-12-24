@@ -39,7 +39,7 @@ jobs:
       # (`make db-image-check` keeps the references equal), pinned by digest:
       # the pg17 index of 2026-10-20 (also tagged pg17.11-ts2.30.2), the
       # newest one at least two weeks old on 2026-11-24. Bumped by hand, see
-      # README, "Database image".
+      # docs/development.md, "Database image".
       db:
         image: timescale/timescaledb-ha:pg17@sha256:b286f9a93a551db170f79af2c7f8e1db5e49e200337322f92c9443810e173cc3
         env:
@@ -81,7 +81,7 @@ jobs:
       - name: go vet
         run: go vet ./...
 
-      # The compose files, the stack file, the Makefile and the README name
+      # The compose files, the stack file and the Makefile name
       # the same database image digest as the service container above.
       - name: Database image pinned consistently
         run: make db-image-check

@@ -25,7 +25,7 @@ import (
 // Obs is one satellite at one time (see store.GNSSObs).
 type Obs = store.GNSSObs
 
-// Thresholds and sizes of the analysis (documented in the README section
+// Thresholds and sizes of the analysis (documented in docs/meinberg.md,
 // "Signal environment").
 const (
 	// MinElevationDeg: only satellites at or above this elevation, and

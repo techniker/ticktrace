@@ -2,11 +2,11 @@
 
 # The TimescaleDB image, pinned by digest (the tag is kept for readability;
 # the digest decides). The same reference is in compose.yaml,
-# deploy/portainer-stack.yaml, web/e2e/compose.yaml, the README and the CI
-# workflow: bump them together (README, "Database image"). `make
+# deploy/portainer-stack.yaml, web/e2e/compose.yaml and the CI
+# workflow: bump them together (docs/development.md, "Database image"). `make
 # db-image-check` fails when they differ.
 DB_IMAGE := timescale/timescaledb-ha:pg17@sha256:b286f9a93a551db170f79af2c7f8e1db5e49e200337322f92c9443810e173cc3
-DB_IMAGE_FILES := Makefile compose.yaml deploy/portainer-stack.yaml web/e2e/compose.yaml .github/workflows/ci.yml README.md
+DB_IMAGE_FILES := Makefile compose.yaml deploy/portainer-stack.yaml web/e2e/compose.yaml .github/workflows/ci.yml
 # Any reference to the image, whatever its form: bare, with a tag, with a
 # digest, or both. (Written h[a] so that this line is not itself one.)
 DB_IMAGE_RE := timescale/timescaledb-h[a]([:@][A-Za-z0-9._:@-]*)?

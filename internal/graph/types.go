@@ -171,7 +171,7 @@ const (
 	ModeEnsemble  = "ensemble"
 )
 
-// EnsembleLabel is the base label of mode ensemble (README "Comparison").
+// EnsembleLabel is the base label of mode ensemble (docs/comparison-and-statistics.md).
 const EnsembleLabel = "ensemble median"
 
 // ComparisonData is the input of TypeComparison. BaseLabel names the base:
